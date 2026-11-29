@@ -181,36 +181,36 @@ export default function Home() {
                 </div>
 
                 {/* Floating Card 1: Live Exchange Notification */}
-                <div className="absolute -top-5 -left-4 sm:-left-6 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-stone-200/90 flex items-center gap-3 animate-in fade-in duration-500 max-w-[250px]">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500 text-stone-950 flex items-center justify-center font-bold shrink-0">
-                    <Repeat className="w-5 h-5" />
+                <div className="absolute -top-4 left-2 sm:-top-5 sm:-left-4 md:-left-6 bg-white/95 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 shadow-xl border border-stone-200/90 flex items-center gap-2.5 sm:gap-3 animate-in fade-in duration-500 max-w-[200px] sm:max-w-[250px] z-20">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500 text-stone-950 flex items-center justify-center font-bold shrink-0">
+                    <Repeat className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded">
+                    <span className="text-[9px] sm:text-[10px] uppercase font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.2 rounded">
                       Live Swap
                     </span>
-                    <p className="text-xs font-bold text-stone-900 mt-0.5 leading-tight">
+                    <p className="text-[11px] sm:text-xs font-bold text-stone-900 mt-0.5 leading-tight truncate">
                       Clean Code ⇄ CLRS
                     </p>
-                    <p className="text-[10px] text-stone-500">Exchanged 4m ago</p>
+                    <p className="text-[9px] sm:text-[10px] text-stone-500">Exchanged 4m ago</p>
                   </div>
                 </div>
 
                 {/* Floating Card 2: Student Savings Badge */}
-                <div className="absolute -bottom-6 -right-4 sm:-right-6 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 shadow-xl border border-stone-200/90 flex items-center gap-3 max-w-[240px]">
-                  <div className="w-10 h-10 rounded-xl bg-[#0F382C] text-amber-300 flex items-center justify-center shrink-0">
-                    <BadgePercent className="w-5 h-5" />
+                <div className="absolute -bottom-4 right-2 sm:-bottom-6 sm:-right-4 md:-right-6 bg-white/95 backdrop-blur-md rounded-2xl p-2.5 sm:p-3.5 shadow-xl border border-stone-200/90 flex items-center gap-2.5 sm:gap-3 max-w-[200px] sm:max-w-[240px] z-20">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#0F382C] text-amber-300 flex items-center justify-center shrink-0">
+                    <BadgePercent className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <div>
-                    <p className="text-xs font-extrabold text-[#0F382C] leading-none">
+                    <p className="text-[11px] sm:text-xs font-extrabold text-[#0F382C] leading-none">
                       Avg. ₹1,800 Saved
                     </p>
-                    <p className="text-[10px] text-stone-500 mt-0.5">
+                    <p className="text-[9px] sm:text-[10px] text-stone-500 mt-0.5">
                       Per student every semester
                     </p>
-                    <div className="flex items-center gap-1 mt-1 text-[10px] font-bold text-amber-600">
+                    <div className="flex items-center gap-1 mt-0.5 sm:mt-1 text-[9px] sm:text-[10px] font-bold text-amber-600">
                       <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                      <span>4.9 / 5 Peer Rating</span>
+                      <span>4.9 / 5 Rating</span>
                     </div>
                   </div>
                 </div>

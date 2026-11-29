@@ -413,8 +413,14 @@ export default function SellerDashboardPage() {
         {/* =========================================================================
             SIDEBAR (Desktop & Responsive Mobile Overlay)
            ========================================================================= */}
+        {mobileSidebarOpen && (
+          <div
+            className="fixed inset-0 bg-stone-900/50 backdrop-blur-xs z-30 lg:hidden"
+            onClick={() => setMobileSidebarOpen(false)}
+          />
+        )}
         <aside
-          className={`w-64 shrink-0 transition-all duration-300 lg:block ${
+          className={`w-64 shrink-0 transition-all duration-300 ${
             mobileSidebarOpen
               ? "fixed inset-y-0 left-0 z-40 bg-white p-6 shadow-2xl block overflow-y-auto"
               : "hidden lg:block"

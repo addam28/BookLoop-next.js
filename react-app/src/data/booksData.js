@@ -57,6 +57,8 @@ export const categoriesData = [
 export const featuredBooksData = [
   {
     id: "b1",
+    ownerId: "usr-1",
+    sellerId: "usr-1",
     title: "Clean Code: A Handbook of Agile Software Craftsmanship",
     author: "Robert C. Martin",
     category: "Programming",
@@ -69,6 +71,7 @@ export const featuredBooksData = [
     exchangeAvailable: true,
     coverImage: "https://images.unsplash.com/photo-1532012164546-f432f2e3777f?auto=format&fit=crop&q=80&w=600",
     seller: {
+      id: "usr-1",
       name: "Aman Sharma",
       campus: "Main Campus, Sem 6",
       avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150"
@@ -78,6 +81,8 @@ export const featuredBooksData = [
   },
   {
     id: "b2",
+    ownerId: "usr-2",
+    sellerId: "usr-2",
     title: "Atomic Habits: An Easy & Proven Way to Build Good Habits",
     author: "James Clear",
     category: "Self Development",
@@ -90,6 +95,7 @@ export const featuredBooksData = [
     exchangeAvailable: true,
     coverImage: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
     seller: {
+      id: "usr-2",
       name: "Priya Patel",
       campus: "Hostel Block B, Sem 4",
       avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=150"

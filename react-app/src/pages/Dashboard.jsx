@@ -1,6 +1,7 @@
 // src/pages/Dashboard.jsx
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { categoriesData } from '../data/booksData';
@@ -26,10 +27,13 @@ import {
 
 const SELLER_STORAGE_KEY = 'bookloop_seller_books';
 
-// Initial sample seller listings for demo
+// Initial sample seller listings for demo (associated with Aman Sharma usr-1)
 const initialSellerListings = [
   {
     id: 'sb-1',
+    ownerId: 'usr-1',
+    sellerId: 'usr-1',
+    sellerName: 'Aman Sharma',
     title: 'Clean Code: A Handbook of Agile Software Craftsmanship',
     author: 'Robert C. Martin',
     price: 499,
@@ -42,6 +46,9 @@ const initialSellerListings = [
   },
   {
     id: 'sb-2',
+    ownerId: 'usr-1',
+    sellerId: 'usr-1',
+    sellerName: 'Aman Sharma',
     title: 'Introduction to Algorithms (CLRS 3rd Edition)',
     author: 'Thomas H. Cormen',
     price: 680,
@@ -54,6 +61,9 @@ const initialSellerListings = [
   },
   {
     id: 'sb-3',
+    ownerId: 'usr-1',
+    sellerId: 'usr-1',
+    sellerName: 'Aman Sharma',
     title: 'Thinking, Fast and Slow',
     author: 'Daniel Kahneman',
     price: 340,
@@ -67,6 +77,9 @@ const initialSellerListings = [
   },
   {
     id: 'sb-4',
+    ownerId: 'usr-1',
+    sellerId: 'usr-1',
+    sellerName: 'Aman Sharma',
     title: 'Concepts of Physics (Vol 1)',
     author: 'Dr. H.C. Verma',
     price: 310,
@@ -91,11 +104,61 @@ const PRESET_COVERS = [
 
 export default function Dashboard() {
   const { showToast } = useToast();
+  const { currentUser } = useAuth();
 
   // 1. Custom Hook: useLocalStorage for persistent seller catalog state
-  const [listings, setListings] = useLocalStorage(SELLER_STORAGE_KEY, initialSellerListings);
+  const [allListings, setAllListings] = useLocalStorage(SELLER_STORAGE_KEY, () => {
+    // Migrate legacy listings if missing ownerId
+    try {
+      const saved = localStorage.getItem(SELLER_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.map((item) => ({
+            ...item,
+            ownerId: item.ownerId || item.sellerId || 'usr-1',
+            sellerId: item.sellerId || item.ownerId || 'usr-1'
+          }));
+        }
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return initialSellerListings;
+  });
 
-  // 2. Modal & Form State
+  // User-specific listings: Filter by the currently logged-in user's unique ID
+  const userListings = useMemo(() => {
+    if (!currentUser?.id) return [];
+    return allListings.filter(
+      (b) => (b.ownerId === currentUser.id || b.sellerId === currentUser.id)
+    );
+  }, [allListings, currentUser?.id]);
+
+  // 2. Compute dynamic initials and profile subtitles
+  const userInitials = useMemo(() => {
+    if (!currentUser?.name) return 'U';
+    const parts = currentUser.name.trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    }
+    return parts[0]?.slice(0, 2).toUpperCase() || 'U';
+  }, [currentUser?.name]);
+
+  const profileSubtitle = useMemo(() => {
+    if (!currentUser) return 'Not provided';
+    const academicParts = [];
+    if (currentUser.department) academicParts.push(currentUser.department);
+    if (currentUser.semester) academicParts.push(currentUser.semester);
+    if (currentUser.university) academicParts.push(currentUser.university);
+    if (currentUser.college && !currentUser.university && !currentUser.department) {
+      academicParts.push(currentUser.college);
+    }
+    if (currentUser.studentId) academicParts.push(`Student ID: ${currentUser.studentId}`);
+    return academicParts.length > 0 ? academicParts.join(' • ') : 'Not provided';
+  }, [currentUser]);
+
+  // 3. Modal & Form State
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingBookId, setEditingBookId] = useState(null);
   const [deleteConfirmationBook, setDeleteConfirmationBook] = useState(null);
@@ -115,17 +178,17 @@ export default function Dashboard() {
   // Form validation errors
   const [errors, setErrors] = useState({});
 
-  // 3. Dynamic Statistics Calculation
+  // 3. Dynamic Statistics Calculation (isolated to current user's inventory)
   const stats = useMemo(() => {
-    const totalBooks = listings.length;
-    const activeListings = listings.filter((b) => b.status === 'active').length;
-    const booksSold = listings.filter((b) => b.status === 'sold').length;
-    const totalRevenue = listings
+    const totalBooks = userListings.length;
+    const activeListings = userListings.filter((b) => b.status === 'active').length;
+    const booksSold = userListings.filter((b) => b.status === 'sold').length;
+    const totalRevenue = userListings
       .filter((b) => b.status === 'sold')
       .reduce((sum, b) => sum + Number(b.soldPrice || b.price || 0), 0);
 
     return { totalBooks, activeListings, booksSold, totalRevenue };
-  }, [listings]);
+  }, [userListings]);
 
   // Reset form
   const resetForm = () => {
@@ -219,10 +282,10 @@ export default function Dashboard() {
     }
 
     if (editingBookId) {
-      // UPDATE operation
-      setListings((prev) =>
+      // UPDATE operation: safely verify ownership
+      setAllListings((prev) =>
         prev.map((book) => {
-          if (book.id === editingBookId) {
+          if (book.id === editingBookId && (book.ownerId === currentUser?.id || book.sellerId === currentUser?.id)) {
             return {
               ...book,
               title: formData.title.trim(),
@@ -239,9 +302,12 @@ export default function Dashboard() {
       );
       showToast(`Updated "${formData.title.slice(0, 20)}..." successfully!`, 'success');
     } else {
-      // CREATE operation
+      // CREATE operation: associate with current user's unique ID
       const newBook = {
         id: `sb-${Date.now()}`,
+        ownerId: currentUser?.id || 'usr-guest',
+        sellerId: currentUser?.id || 'usr-guest',
+        sellerName: currentUser?.name || 'Student Seller',
         title: formData.title.trim(),
         author: formData.author.trim(),
         price: Number(formData.price),
@@ -252,7 +318,7 @@ export default function Dashboard() {
         status: 'active',
         dateListed: new Date().toISOString().split('T')[0]
       };
-      setListings((prev) => [newBook, ...prev]);
+      setAllListings((prev) => [newBook, ...prev]);
       showToast(`Added "${formData.title.slice(0, 20)}..." to your listings!`, 'success');
     }
 
@@ -260,23 +326,32 @@ export default function Dashboard() {
     resetForm();
   };
 
-  // DELETE operation
+  // DELETE operation: only delete current user's listing
   const handleConfirmDelete = () => {
     if (!deleteConfirmationBook) return;
 
-    setListings((prev) => prev.filter((b) => b.id !== deleteConfirmationBook.id));
+    setAllListings((prev) =>
+      prev.filter(
+        (b) =>
+          !(b.id === deleteConfirmationBook.id && (b.ownerId === currentUser?.id || b.sellerId === currentUser?.id))
+      )
+    );
     showToast(`Deleted "${deleteConfirmationBook.title.slice(0, 20)}..."`, 'info');
     setDeleteConfirmationBook(null);
   };
 
-  // TOGGLE STATUS (Active <-> Sold)
+  // TOGGLE STATUS (Active <-> Sold): only for current user's listing
   const handleToggleStatus = (book) => {
+    if (book.ownerId !== currentUser?.id && book.sellerId !== currentUser?.id) {
+      showToast('You can only update your own listings.', 'error');
+      return;
+    }
     const newStatus = book.status === 'active' ? 'sold' : 'active';
     const newSoldPrice = newStatus === 'sold' ? book.price : null;
 
-    setListings((prev) =>
+    setAllListings((prev) =>
       prev.map((b) => {
-        if (b.id === book.id) {
+        if (b.id === book.id && (b.ownerId === currentUser?.id || b.sellerId === currentUser?.id)) {
           return { ...b, status: newStatus, soldPrice: newSoldPrice };
         }
         return b;
@@ -291,11 +366,11 @@ export default function Dashboard() {
     );
   };
 
-  // Filtered listings for table view
+  // Filtered listings for table view (derived strictly from userListings)
   const displayedListings = useMemo(() => {
-    if (statusFilter === 'all') return listings;
-    return listings.filter((b) => b.status === statusFilter);
-  }, [listings, statusFilter]);
+    if (statusFilter === 'all') return userListings;
+    return userListings.filter((b) => b.status === statusFilter);
+  }, [userListings, statusFilter]);
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] py-10 md:py-16">
@@ -304,27 +379,30 @@ export default function Dashboard() {
         {/* User Profile Banner */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-[#0F382C] text-amber-300 font-serif font-black text-2xl flex items-center justify-center shadow-md shadow-[#0F382C]/20 border border-emerald-900">
-              AS
+            <div className="w-16 h-16 rounded-2xl bg-[#0F382C] text-amber-300 font-serif font-black text-2xl flex items-center justify-center shadow-md shadow-[#0F382C]/20 border border-emerald-900 shrink-0">
+              {userInitials}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="font-serif text-2xl sm:text-3xl font-black text-slate-900">
-                  Aman Sharma
+                  {currentUser?.name || 'Student Seller'}
                 </h1>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200">
                   Verified Campus Seller
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
-                CSE Department, Sem 6 • PES University • Student ID: 2023CS0412
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                {currentUser?.email ? (
+                  <span className="font-medium text-stone-600">{currentUser.email} • </span>
+                ) : null}
+                <span>{profileSubtitle}</span>
               </p>
             </div>
           </div>
 
           <button
             onClick={handleOpenAddModal}
-            className="px-5 py-3 bg-[#0F382C] hover:bg-emerald-950 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95 cursor-pointer"
+            className="px-5 py-3 bg-[#0F382C] hover:bg-emerald-950 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95 cursor-pointer shrink-0"
           >
             <PlusCircle className="w-4 h-4 text-amber-400" />
             <span>Add New Book Listing</span>
@@ -421,7 +499,7 @@ export default function Dashboard() {
                     : 'text-stone-600 hover:text-slate-900'
                 }`}
               >
-                All ({listings.length})
+                All ({userListings.length})
               </button>
               <button
                 onClick={() => setStatusFilter('active')}
@@ -449,18 +527,29 @@ export default function Dashboard() {
           {/* Table / Responsive Card Layout */}
           {displayedListings.length === 0 ? (
             <div className="text-center py-16 px-4">
-              <BookOpen className="w-12 h-12 text-stone-300 mx-auto mb-3" />
-              <p className="font-serif font-bold text-slate-700 text-lg">No books found in this filter</p>
-              <p className="text-stone-400 text-xs mt-1">
-                {statusFilter === 'sold'
-                  ? 'None of your listings have been marked as sold yet.'
-                  : 'Start selling by creating your first campus book listing.'}
+              <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center mx-auto mb-4 shadow-xs">
+                <BookOpen className="w-8 h-8" />
+              </div>
+              <p className="font-serif font-bold text-slate-800 text-xl">
+                {userListings.length === 0
+                  ? "You haven't listed any books yet."
+                  : statusFilter === 'sold'
+                  ? 'No books sold yet.'
+                  : 'No active listings found.'}
+              </p>
+              <p className="text-stone-500 text-xs mt-1.5 max-w-sm mx-auto">
+                {userListings.length === 0
+                  ? 'Start selling your course textbooks, reference guides, or novels to earn campus credits and connect with buyers.'
+                  : statusFilter === 'sold'
+                  ? 'When buyers complete a purchase and pickup, mark your listing as sold here to record your earnings.'
+                  : 'All your listings have either been sold or archived.'}
               </p>
               <button
                 onClick={handleOpenAddModal}
-                className="mt-4 px-4 py-2 bg-[#0F382C] text-white text-xs font-bold rounded-xl"
+                className="mt-5 px-5 py-2.5 bg-[#0F382C] hover:bg-emerald-950 text-amber-300 text-xs font-bold rounded-xl shadow-md transition-all active:scale-95 inline-flex items-center gap-2"
               >
-                List a Book Now
+                <PlusCircle className="w-4 h-4" />
+                <span>{userListings.length === 0 ? 'Add Your First Book' : 'List a Book Now'}</span>
               </button>
             </div>
           ) : (

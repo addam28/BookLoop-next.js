@@ -12,6 +12,7 @@ import {
   Globe 
 } from 'lucide-react';
 import { categoriesData } from '../data/booksData';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useIsbnLookup } from '../hooks/useIsbnLookup';
 
@@ -29,6 +30,7 @@ import { useIsbnLookup } from '../hooks/useIsbnLookup';
  */
 export default function Sell() {
   const { showToast } = useToast();
+  const { currentUser } = useAuth();
 
   // Controlled form state
   const [isbnInput, setIsbnInput] = useState('');
@@ -91,6 +93,9 @@ export default function Sell() {
       const existing = saved ? JSON.parse(saved) : [];
       const newBook = {
         id: `sb-${Date.now()}`,
+        ownerId: currentUser?.id || 'usr-guest',
+        sellerId: currentUser?.id || 'usr-guest',
+        sellerName: currentUser?.name || 'Student Seller',
         title: title.trim(),
         author: author.trim() || 'Unknown Author',
         price: Number(price),

@@ -599,8 +599,8 @@ export default function OrderTrackingDetailPage({ params }) {
               </div>
 
               {/* Items Table */}
-              <div className="border border-stone-200 rounded-xl overflow-hidden text-xs">
-                <table className="w-full text-left">
+              <div className="border border-stone-200 rounded-xl overflow-x-auto text-xs">
+                <table className="w-full text-left min-w-[360px]">
                   <thead className="bg-stone-100 text-stone-700 font-bold border-b border-stone-200">
                     <tr>
                       <th className="p-3">Item / Textbook Description</th>

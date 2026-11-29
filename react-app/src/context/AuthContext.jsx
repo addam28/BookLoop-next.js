@@ -12,6 +12,9 @@ const defaultDemoUsers = [
     name: 'Aman Sharma',
     email: 'student@college.edu',
     password: 'password123',
+    university: 'PES University',
+    department: 'CSE Department',
+    semester: 'Sem 6',
     college: 'PES University, CSE Dept, Sem 6',
     studentId: '2023CS0412',
     avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150'
@@ -21,6 +24,9 @@ const defaultDemoUsers = [
     name: 'Priya Patel',
     email: 'priya@college.edu',
     password: 'password123',
+    university: 'PES University',
+    department: 'Dept of Electronics',
+    semester: 'Sem 4',
     college: 'Dept of Electronics, Sem 4',
     studentId: '2024EC0188',
     avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=150'
@@ -62,6 +68,7 @@ export function AuthProvider({ children }) {
     try {
       const savedUser = localStorage.getItem(AUTH_USER_KEY);
       if (savedUser) {
+        if (savedUser === 'null') return null;
         return JSON.parse(savedUser);
       }
     } catch (e) {
@@ -77,7 +84,7 @@ export function AuthProvider({ children }) {
       if (currentUser) {
         localStorage.setItem(AUTH_USER_KEY, JSON.stringify(currentUser));
       } else {
-        localStorage.removeItem(AUTH_USER_KEY);
+        localStorage.setItem(AUTH_USER_KEY, 'null');
       }
     } catch (e) {
       console.error('Error updating auth session in localStorage:', e);
@@ -104,7 +111,7 @@ export function AuthProvider({ children }) {
   };
 
   // Register handler
-  const register = ({ name, email, password, college }) => {
+  const register = ({ name, email, password, college = '', university = '', department = '', semester = '', studentId = '' }) => {
     const trimmedEmail = email.trim().toLowerCase();
     const existing = registeredUsers.find((u) => u.email.toLowerCase() === trimmedEmail);
 
@@ -113,13 +120,22 @@ export function AuthProvider({ children }) {
       return { success: false, error: 'Email already registered.' };
     }
 
+    const trimmedCollege = college.trim();
+    const trimmedUniversity = university.trim() || (trimmedCollege.includes('University') ? trimmedCollege : '');
+    const trimmedDept = department.trim();
+    const trimmedSem = semester.trim();
+    const generatedOrGivenStudentId = studentId.trim() || `2026ST${Math.floor(1000 + Math.random() * 9000)}`;
+
     const newUser = {
       id: `usr-${Date.now()}`,
       name: name.trim(),
       email: trimmedEmail,
       password: password,
-      college: college.trim() || 'Engineering Department',
-      studentId: `2026ST${Math.floor(1000 + Math.random() * 9000)}`,
+      university: trimmedUniversity,
+      department: trimmedDept,
+      semester: trimmedSem,
+      college: trimmedCollege || [trimmedDept, trimmedSem, trimmedUniversity].filter(Boolean).join(', ') || 'Campus Student',
+      studentId: generatedOrGivenStudentId,
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150'
     };
 
@@ -135,7 +151,7 @@ export function AuthProvider({ children }) {
   // Logout handler
   const logout = () => {
     setCurrentUser(null);
-    localStorage.removeItem(AUTH_USER_KEY);
+    localStorage.setItem(AUTH_USER_KEY, 'null');
     showToast('You have been logged out safely.', 'info');
   };
 

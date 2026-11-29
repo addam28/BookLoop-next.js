@@ -224,8 +224,8 @@ export default function ExchangePage() {
         </div>
 
         {/* Search & Category Filter Controls */}
-        <div className="bg-white p-5 rounded-3xl border border-stone-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 max-w-full">
             {[
               { id: "all", label: "All Subjects" },
               { id: "computer-science", label: "Computer Science" },
@@ -248,7 +248,7 @@ export default function ExchangePage() {
             ))}
           </div>
 
-          <div className="relative min-w-[240px]">
+          <div className="relative w-full md:w-64 shrink-0">
             <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"

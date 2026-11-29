@@ -158,7 +158,7 @@ export default function OrdersPage() {
             </div>
 
             {/* Search Input */}
-            <div className="relative min-w-[240px]">
+            <div className="relative w-full md:w-64 shrink-0">
               <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -461,8 +461,8 @@ export default function OrdersPage() {
                 </div>
               </div>
 
-              <div className="border border-stone-200 rounded-xl overflow-hidden text-xs">
-                <table className="w-full text-left">
+              <div className="border border-stone-200 rounded-xl overflow-x-auto text-xs">
+                <table className="w-full text-left min-w-[340px]">
                   <thead className="bg-stone-100 font-bold border-b border-stone-200">
                     <tr>
                       <th className="p-3">Book Title</th>

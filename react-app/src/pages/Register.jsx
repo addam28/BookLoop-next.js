@@ -21,7 +21,10 @@ export default function Register() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    college: '',
+    university: '',
+    department: '',
+    semester: '',
+    studentId: '',
     password: '',
     confirmPassword: ''
   });
@@ -55,10 +58,6 @@ export default function Register() {
       newErrors.email = 'Please enter a valid email address.';
     }
 
-    if (!formData.college.trim()) {
-      newErrors.college = 'College & department is required.';
-    }
-
     if (!formData.password) {
       newErrors.password = 'Password is required.';
     } else if (formData.password.length < 6) {
@@ -82,7 +81,11 @@ export default function Register() {
       name: formData.name,
       email: formData.email,
       password: formData.password,
-      college: formData.college
+      university: formData.university,
+      department: formData.department,
+      semester: formData.semester,
+      studentId: formData.studentId,
+      college: [formData.department, formData.semester, formData.university].filter(Boolean).join(', ')
     });
 
     if (res.success) {
@@ -169,29 +172,68 @@ export default function Register() {
             )}
           </div>
 
-          {/* College / Department */}
+          {/* University / College */}
           <div>
             <label className="block text-xs font-bold text-slate-800 mb-1">
-              College & Department
+              University / College <span className="text-stone-400 font-normal">(Optional)</span>
             </label>
             <div className="relative flex items-center">
               <GraduationCap className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
               <input
                 type="text"
-                name="college"
-                value={formData.college}
+                name="university"
+                value={formData.university}
                 onChange={handleChange}
-                placeholder="e.g. PES University, CSE Dept, Sem 4"
-                className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-xs focus:outline-hidden ${
-                  errors.college
-                    ? 'border-rose-400 bg-rose-50/30 focus:border-rose-500'
-                    : 'border-stone-200 focus:border-[#0F382C]'
-                }`}
+                placeholder="e.g. PES University"
+                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#0F382C] text-xs focus:outline-hidden"
               />
             </div>
-            {errors.college && (
-              <p className="text-[11px] text-rose-500 mt-1">{errors.college}</p>
-            )}
+          </div>
+
+          {/* Department & Semester (2 columns) */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Department <span className="text-stone-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                name="department"
+                value={formData.department}
+                onChange={handleChange}
+                placeholder="e.g. CSE Department"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#0F382C] text-xs focus:outline-hidden"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-1">
+                Semester <span className="text-stone-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="text"
+                name="semester"
+                value={formData.semester}
+                onChange={handleChange}
+                placeholder="e.g. Sem 6"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#0F382C] text-xs focus:outline-hidden"
+              />
+            </div>
+          </div>
+
+          {/* Student ID */}
+          <div>
+            <label className="block text-xs font-bold text-slate-800 mb-1">
+              Student ID / Roll No <span className="text-stone-400 font-normal">(Optional)</span>
+            </label>
+            <input
+              type="text"
+              name="studentId"
+              value={formData.studentId}
+              onChange={handleChange}
+              placeholder="e.g. 2023CS0412"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 focus:border-[#0F382C] text-xs focus:outline-hidden"
+            />
           </div>
 
           {/* Password */}
