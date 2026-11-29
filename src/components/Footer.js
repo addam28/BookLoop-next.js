@@ -131,6 +131,31 @@ export default function Footer() {
                   My Orders & Swaps
                 </Link>
               </li>
+              <li>
+                <Link href="/messages" className="hover:text-amber-300 transition-colors">
+                  Campus Messages &amp; Chat
+                </Link>
+              </li>
+              <li>
+                <Link href="/cart" className="hover:text-amber-300 transition-colors">
+                  Shopping Cart
+                </Link>
+              </li>
+              <li>
+                <Link href="/wishlist" className="hover:text-amber-300 transition-colors">
+                  Saved Wishlist
+                </Link>
+              </li>
+              <li>
+                <Link href="/profile" className="hover:text-amber-300 transition-colors">
+                  Student Account &amp; Profile
+                </Link>
+              </li>
+              <li>
+                <Link href="/tech-specs" className="text-amber-400 font-bold hover:underline transition-colors flex items-center gap-1">
+                  <span>⚛️ React &amp; ▲ Next.js Specs</span>
+                </Link>
+              </li>
             </ul>
           </div>
 

@@ -34,6 +34,7 @@ import {
   ExternalLink,
   Tag,
   AlertCircle,
+  ArrowLeftRight,
 } from "lucide-react";
 import {
   AreaChart,
@@ -69,8 +70,15 @@ export default function SellerDashboardPage() {
   const currentUser = context?.currentUser;
   const setCurrentUser = context?.setCurrentUser;
   const showToast = context?.showToast || console.log;
+  const exchangeRequests = context?.exchangeRequests || [];
+  const updateExchangeRequestStatus = context?.updateExchangeRequestStatus;
+  const contextOrders = context?.orders || [];
+  const updateOrderStatus = context?.updateOrderStatus;
+  const conversations = context?.conversations || [];
+  const sendConversationMessage = context?.sendConversationMessage;
 
-  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'my-books' | 'add-book' | 'orders' | 'messages' | 'profile'
+  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'my-books' | 'add-book' | 'orders' | 'exchange-requests' | 'messages' | 'profile'
+  const [exchangeFilter, setExchangeFilter] = useState("all");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
 
@@ -89,22 +97,37 @@ export default function SellerDashboardPage() {
     );
   }, [books, currentUser]);
 
-  // Statistics calculation for OVERVIEW
+  // Statistics calculation for OVERVIEW (Requirement 11)
   const stats = useMemo(() => {
     const totalListed = sellerBooks.length;
-    const totalSold = sellerBooks.filter((b) => b.status === "Sold").length;
-    const activeOrders = 3; // Active sample orders
-    const totalEarnings = sellerBooks
+    const soldListingsCount = sellerBooks.filter((b) => b.status === "Sold").length;
+
+    // Count orders from context
+    const allOrders = Array.isArray(contextOrders) && contextOrders.length > 0 ? contextOrders : [];
+    const activeOrdersCount = allOrders.filter(
+      (o) => o.status !== "Delivered" && o.status !== "Completed" && o.status !== "Cancelled"
+    ).length;
+    const completedOrders = allOrders.filter(
+      (o) => o.status === "Delivered" || o.status === "Completed"
+    );
+    const totalSold = soldListingsCount + completedOrders.length;
+
+    const soldBooksEarnings = sellerBooks
       .filter((b) => b.status === "Sold")
-      .reduce((sum, b) => sum + (b.price || 0), 2850); // initial baseline earnings
+      .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
+    const completedOrdersEarnings = completedOrders.reduce(
+      (sum, o) => sum + (Number(o.price || o.totalPrice) || 0),
+      0
+    );
+    const totalEarnings = 2850 + soldBooksEarnings + completedOrdersEarnings;
 
     return {
       totalListed,
       totalSold,
-      activeOrders,
+      activeOrders: activeOrdersCount,
       totalEarnings,
     };
-  }, [sellerBooks]);
+  }, [sellerBooks, contextOrders]);
 
   // Add Book Form State (ADD NEW BOOK)
   const [newBookForm, setNewBookForm] = useState({
@@ -158,6 +181,7 @@ export default function SellerDashboardPage() {
 
   // Edit Book Modal State
   const [editingBook, setEditingBook] = useState(null);
+  const [bookToDelete, setBookToDelete] = useState(null);
   const [editFormData, setEditFormData] = useState({
     title: "",
     price: "",
@@ -195,69 +219,125 @@ export default function SellerDashboardPage() {
     setEditingBook(null);
   };
 
-  // Sample Orders data
-  const [orders, setOrders] = useState([
-    {
-      id: "ORD-9201",
-      bookTitle: "Clean Code: Agile Craftsmanship",
-      buyerName: "Devansh Gupta",
-      buyerDept: "Civil 2nd Year, DTU",
-      date: "14 Nov 2026, 2:30 PM",
-      price: 499,
-      status: "Ready for Handover",
-      meetupLocation: "Central Library Fountain",
-    },
-    {
-      id: "ORD-8812",
-      bookTitle: "Introduction to Algorithms (CLRS)",
-      buyerName: "Ananya Iyer",
-      buyerDept: "Economics 2nd Year",
-      date: "13 Nov 2026",
-      price: 650,
-      status: "Handover Scheduled",
-      meetupLocation: "North Canteen Bench #4",
-    },
-    {
-      id: "ORD-7619",
-      bookTitle: "Quantitative Aptitude (RS Aggarwal)",
-      buyerName: "Vikram Sengupta",
-      buyerDept: "Production Final Year",
-      date: "10 Nov 2026",
-      price: 340,
-      status: "Completed",
-      meetupLocation: "Main Gate Coffee Point",
-    },
-  ]);
+  // Orders derived from BookContext + sample fallback (Requirement 11)
+  const displayOrders = useMemo(() => {
+    if (Array.isArray(contextOrders) && contextOrders.length > 0) {
+      return contextOrders.map((ord) => ({
+        id: ord.id,
+        bookTitle: ord.bookTitle || ord.title || ord.bookName || "Campus Textbook",
+        buyerName: ord.buyerName || ord.buyer?.name || "Devansh Gupta",
+        buyerDept: ord.buyerDept || ord.buyer?.hostel || "DTU Student",
+        date: ord.orderDate || ord.date || "Today",
+        price: Number(ord.price || ord.totalPrice) || 450,
+        status: ord.status,
+        meetupLocation: ord.meetupLocation || "Central Library Fountain",
+      }));
+    }
+    return [
+      {
+        id: "ORD-9201",
+        bookTitle: "Clean Code: Agile Craftsmanship",
+        buyerName: "Devansh Gupta",
+        buyerDept: "Civil 2nd Year, DTU",
+        date: "14 Nov 2026, 2:30 PM",
+        price: 499,
+        status: "Ready for Handover",
+        meetupLocation: "Central Library Fountain",
+      },
+      {
+        id: "ORD-8812",
+        bookTitle: "Introduction to Algorithms (CLRS)",
+        buyerName: "Ananya Iyer",
+        buyerDept: "Economics 2nd Year",
+        date: "13 Nov 2026",
+        price: 650,
+        status: "Handover Scheduled",
+        meetupLocation: "North Canteen Bench #4",
+      },
+      {
+        id: "ORD-7619",
+        bookTitle: "Quantitative Aptitude (RS Aggarwal)",
+        buyerName: "Vikram Sengupta",
+        buyerDept: "Production Final Year",
+        date: "10 Nov 2026",
+        price: 340,
+        status: "Completed",
+        meetupLocation: "Main Gate Coffee Point",
+      },
+    ];
+  }, [contextOrders]);
 
-  // Sample Messages
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      sender: "Sneha Patel",
-      dept: "IT 3rd Year",
-      avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120",
-      book: "Introduction to Algorithms (CLRS)",
-      lastMessage: "Hi Aarav! Is CLRS still available? Can we meet at the library around 3 PM today?",
-      time: "10 mins ago",
-      unread: true,
-    },
-    {
-      id: 2,
-      sender: "Rohan Verma",
-      dept: "Mechanical 2nd Year",
-      avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120",
-      book: "Clean Code",
-      lastMessage: "Thanks for the deal yesterday! The book was in excellent condition.",
-      time: "Yesterday",
-      unread: false,
-    },
-  ]);
+  // Messages derived from BookContext (Requirement 9 & 10)
+  const displayMessages = useMemo(() => {
+    if (Array.isArray(conversations) && conversations.length > 0) {
+      return conversations.map((c) => {
+        const lastMsg =
+          c.messages && c.messages.length > 0
+            ? c.messages[c.messages.length - 1]
+            : null;
+        return {
+          id: c.id,
+          sender: c.user?.name || "Student Buyer",
+          dept: c.user?.dept || "Campus Student",
+          avatar:
+            c.user?.avatar ||
+            "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120",
+          book: c.book?.title || "Campus Textbook",
+          lastMessage: lastMsg?.text || "Hi! Is this book still available?",
+          time: lastMsg?.time || "Today",
+          unread: Boolean(c.unread),
+          allMessages: c.messages || [],
+        };
+      });
+    }
+    return [
+      {
+        id: "conv-1",
+        sender: "Sneha Patel",
+        dept: "IT 3rd Year",
+        avatar:
+          "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120",
+        book: "Introduction to Algorithms (CLRS)",
+        lastMessage: "Hi Aarav! Is CLRS still available? Can we meet at the library around 3 PM today?",
+        time: "10 mins ago",
+        unread: true,
+        allMessages: [],
+      },
+      {
+        id: "conv-2",
+        sender: "Rohan Verma",
+        dept: "Mechanical 2nd Year",
+        avatar:
+          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120",
+        book: "Clean Code",
+        lastMessage: "Thanks for the deal yesterday! The book was in excellent condition.",
+        time: "Yesterday",
+        unread: false,
+        allMessages: [],
+      },
+    ];
+  }, [conversations]);
+
+  const [selectedMessageId, setSelectedMessageId] = useState(null);
+  const selectedMessage = useMemo(() => {
+    if (selectedMessageId) {
+      return displayMessages.find((m) => m.id === selectedMessageId) || displayMessages[0];
+    }
+    return displayMessages[0];
+  }, [displayMessages, selectedMessageId]);
+
   const [replyText, setReplyText] = useState("");
-  const [selectedMessage, setSelectedMessage] = useState(messages[0]);
 
   const handleSendReply = (e) => {
     e.preventDefault();
-    if (replyText.trim()) {
+    if (replyText.trim() && selectedMessage) {
+      if (sendConversationMessage) {
+        sendConversationMessage(selectedMessage.id, {
+          text: replyText.trim(),
+          senderRole: "Seller",
+          senderName: currentUser?.name || "Aarav Sharma",
+        });
+      }
       showToast(`Reply sent to ${selectedMessage.sender}!`, "success");
       setReplyText("");
     }
@@ -288,11 +368,22 @@ export default function SellerDashboardPage() {
   };
 
   // Sidebar Items
+  const pendingExchangeCount = exchangeRequests.filter(
+    (r) => r.status === "Pending"
+  ).length;
+
   const sidebarNavItems = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "my-books", label: "My Books", icon: BookOpen, count: sellerBooks.length },
     { id: "add-book", label: "Add New Book", icon: PlusCircle, highlight: true },
     { id: "orders", label: "Orders", icon: Package, count: stats.activeOrders },
+    {
+      id: "exchange-requests",
+      label: "Exchange Requests",
+      icon: ArrowLeftRight,
+      count: exchangeRequests.length,
+      badge: pendingExchangeCount > 0 ? `${pendingExchangeCount} New` : undefined,
+    },
     { id: "messages", label: "Messages", icon: MessageSquare, badge: "1 New" },
     { id: "profile", label: "Profile", icon: User },
   ];
@@ -624,7 +715,7 @@ export default function SellerDashboardPage() {
                 </div>
 
                 <div className="divide-y divide-stone-100">
-                  {orders.slice(0, 2).map((order) => (
+                  {displayOrders.slice(0, 2).map((order) => (
                     <div key={order.id} className="py-3 flex items-center justify-between gap-3 text-xs">
                       <div>
                         <p className="font-bold text-stone-900">{order.bookTitle}</p>
@@ -787,11 +878,7 @@ export default function SellerDashboardPage() {
                             {/* Delete Button */}
                             <button
                               type="button"
-                              onClick={() => {
-                                if (confirm(`Are you sure you want to delete "${book.title}"?`)) {
-                                  deleteBook(book.id);
-                                }
-                              }}
+                              onClick={() => setBookToDelete(book)}
                               className="p-2 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-rose-50 border border-stone-200 transition-colors"
                               title="Delete Book Listing"
                             >
@@ -1023,7 +1110,7 @@ export default function SellerDashboardPage() {
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
                 <h1 className="text-2xl font-extrabold text-[#0F382C]">
-                  Campus Orders ({orders.length})
+                  Campus Orders ({displayOrders.length})
                 </h1>
                 <p className="text-xs text-stone-500">
                   Track student buyers, meetup points, and mark orders fulfilled.
@@ -1031,7 +1118,7 @@ export default function SellerDashboardPage() {
               </div>
 
               <div className="space-y-3.5">
-                {orders.map((ord) => (
+                {displayOrders.map((ord) => (
                   <div
                     key={ord.id}
                     className="bg-white rounded-2xl p-5 border border-stone-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
@@ -1043,12 +1130,12 @@ export default function SellerDashboardPage() {
                         </span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            ord.status === "Completed"
+                            ord.status === "Completed" || ord.status === "Delivered"
                               ? "bg-emerald-100 text-emerald-800"
                               : "bg-amber-100 text-amber-900 animate-pulse"
                           }`}
                         >
-                          {ord.status}
+                          {ord.status === "Delivered" ? "Completed" : ord.status}
                         </span>
                       </div>
                       <h3 className="font-bold text-stone-900 text-base">
@@ -1067,15 +1154,13 @@ export default function SellerDashboardPage() {
                       <span className="text-xl font-black text-[#0F382C]">
                         ₹{ord.price}
                       </span>
-                      {ord.status !== "Completed" && (
+                      {ord.status !== "Completed" && ord.status !== "Delivered" && (
                         <button
                           type="button"
                           onClick={() => {
-                            setOrders((prev) =>
-                              prev.map((o) =>
-                                o.id === ord.id ? { ...o, status: "Completed" } : o
-                              )
-                            );
+                            if (updateOrderStatus) {
+                              updateOrderStatus(ord.id, "Delivered");
+                            }
                             showToast(`Order ${ord.id} marked as Completed!`, "success");
                           }}
                           className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 text-xs font-bold"
@@ -1090,22 +1175,377 @@ export default function SellerDashboardPage() {
             </div>
           )}
 
+          {/* TAB: EXCHANGE REQUESTS */}
+          {activeTab === "exchange-requests" && (
+            <div className="space-y-6 animate-in fade-in duration-200">
+              {/* Header Card */}
+              <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-md">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="p-2 rounded-xl bg-amber-100 text-amber-900">
+                        <ArrowLeftRight className="w-5 h-5 text-amber-700" />
+                      </span>
+                      <h2 className="text-xl font-black text-stone-900">
+                        Book Exchange Requests
+                      </h2>
+                    </div>
+                    <p className="text-xs text-stone-500 mt-1">
+                      Review, accept, or reject peer-to-peer textbook barter proposals from campus students.
+                    </p>
+                  </div>
+
+                  <Link
+                    href="/exchange"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F382C] bg-stone-100 hover:bg-stone-200 px-3.5 py-2 rounded-xl transition-all self-start sm:self-auto"
+                  >
+                    <span>Browse Exchange Portal</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+
+                {/* Filter Pills */}
+                <div className="flex flex-wrap gap-2 mt-6 pt-5 border-t border-stone-100">
+                  {[
+                    { id: "all", label: "All Requests", count: exchangeRequests.length },
+                    {
+                      id: "Pending",
+                      label: "Pending",
+                      count: exchangeRequests.filter((r) => r.status === "Pending").length,
+                    },
+                    {
+                      id: "Accepted",
+                      label: "Accepted",
+                      count: exchangeRequests.filter((r) => r.status === "Accepted").length,
+                    },
+                    {
+                      id: "Rejected",
+                      label: "Rejected",
+                      count: exchangeRequests.filter((r) => r.status === "Rejected").length,
+                    },
+                  ].map((filterTab) => (
+                    <button
+                      key={filterTab.id}
+                      type="button"
+                      onClick={() => setExchangeFilter(filterTab.id)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
+                        exchangeFilter === filterTab.id
+                          ? "bg-[#0F382C] text-white shadow-xs"
+                          : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+                      }`}
+                    >
+                      <span>{filterTab.label}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                          exchangeFilter === filterTab.id
+                            ? "bg-emerald-800 text-emerald-100"
+                            : "bg-stone-200 text-stone-600"
+                        }`}
+                      >
+                        {filterTab.count}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Requests List */}
+              {(() => {
+                const filtered = exchangeRequests.filter((req) => {
+                  if (exchangeFilter === "all") return true;
+                  return req.status === exchangeFilter;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="bg-white rounded-3xl p-12 text-center border border-dashed border-stone-300 shadow-xs">
+                      <div className="w-16 h-16 rounded-3xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3 shadow-inner">
+                        <ArrowLeftRight className="w-8 h-8" />
+                      </div>
+                      <h3 className="font-extrabold text-stone-800 text-lg">
+                        No {exchangeFilter !== "all" ? exchangeFilter.toLowerCase() : ""} exchange requests found
+                      </h3>
+                      <p className="text-xs text-stone-500 max-w-sm mx-auto mt-1 mb-5">
+                        Students can send swap requests directly from the Book Exchange portal when you list books for exchange.
+                      </p>
+                      <Link
+                        href="/exchange"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs hover:bg-[#154d3d] transition-all shadow-md"
+                      >
+                        <span>Explore Books for Exchange</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-4">
+                    {filtered.map((req) => {
+                      const isPending = req.status === "Pending";
+                      const isAccepted = req.status === "Accepted";
+                      const isRejected = req.status === "Rejected";
+
+                      return (
+                        <div
+                          key={req.id}
+                          className="bg-white rounded-3xl p-6 border border-stone-200 shadow-md hover:shadow-lg transition-all space-y-5"
+                        >
+                          {/* Card Header: ID, Date, Status */}
+                          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
+                            <div className="flex items-center gap-2.5">
+                              <span className="font-mono text-xs font-black px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700">
+                                {req.id}
+                              </span>
+                              <span className="text-xs text-stone-400">
+                                Received {req.date}
+                              </span>
+                            </div>
+
+                            {/* Status Badge */}
+                            <div>
+                              {isPending && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>Pending Review</span>
+                                </span>
+                              )}
+                              {isAccepted && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Exchange Accepted</span>
+                                </span>
+                              )}
+                              {isRejected && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                  <X className="w-3.5 h-3.5" />
+                                  <span>Request Declined</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Swap Comparison Box */}
+                          <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center bg-[#FAF8F4] p-4 rounded-2xl border border-stone-200/80">
+                            {/* Requested Book (from seller) */}
+                            <div className="md:col-span-5 flex items-start gap-3">
+                              <img
+                                src={
+                                  req.requestedBook?.coverImage ||
+                                  "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=200"
+                                }
+                                alt={req.requestedBook?.title || "Requested Book"}
+                                className="w-16 h-22 object-cover rounded-xl shadow-xs border border-stone-200 shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md">
+                                  Your Book Requested
+                                </span>
+                                <h4 className="font-bold text-stone-900 text-sm mt-1 leading-snug line-clamp-2">
+                                  {req.requestedBook?.title}
+                                </h4>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-[11px] text-stone-500">
+                                    Condition: <strong>{req.requestedBook?.condition || "Good"}</strong>
+                                  </span>
+                                </div>
+                                {req.requestedBook?.exchangePreference && (
+                                  <p className="text-[11px] text-stone-500 mt-1 line-clamp-1 italic">
+                                    Preferred: {req.requestedBook.exchangePreference}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Arrow Divider */}
+                            <div className="md:col-span-1 flex justify-center py-2 md:py-0">
+                              <div className="w-10 h-10 rounded-full bg-white border border-stone-200 flex items-center justify-center text-[#0F382C] shadow-xs">
+                                <ArrowLeftRight className="w-5 h-5" />
+                              </div>
+                            </div>
+
+                            {/* Offered Book (from requester) */}
+                            <div className="md:col-span-5 flex items-start gap-3">
+                              <img
+                                src={
+                                  req.offeredBook?.coverImage ||
+                                  "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=200"
+                                }
+                                alt={req.offeredBook?.title || "Offered Book"}
+                                className="w-16 h-22 object-cover rounded-xl shadow-xs border border-stone-200 shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                                  Book Offered In Return
+                                </span>
+                                <h4 className="font-bold text-stone-900 text-sm mt-1 leading-snug line-clamp-2">
+                                  {req.offeredBook?.title}
+                                </h4>
+                                <p className="text-xs text-stone-500 mt-0.5 line-clamp-1">
+                                  by {req.offeredBook?.author || "Author"}
+                                </p>
+                                <span className="inline-block text-[11px] text-stone-600 mt-1">
+                                  Condition: <strong>{req.offeredBook?.condition || "Good"}</strong>
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Requester Info & Message Note */}
+                          <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/70 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5">
+                                <img
+                                  src={
+                                    req.senderAvatar ||
+                                    "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=120"
+                                  }
+                                  alt={req.senderName}
+                                  className="w-8 h-8 rounded-full object-cover border border-stone-200"
+                                />
+                                <div>
+                                  <p className="font-bold text-xs text-stone-900">
+                                    {req.senderName}
+                                  </p>
+                                  <p className="text-[11px] text-stone-500">
+                                    {req.senderDept} • {req.senderCollege}
+                                  </p>
+                                </div>
+                              </div>
+
+                              {req.meetupLocation && (
+                                <div className="flex items-center gap-1.5 text-xs text-stone-600 bg-white px-2.5 py-1 rounded-lg border border-stone-200">
+                                  <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                  <span>{req.meetupLocation}</span>
+                                </div>
+                              )}
+                            </div>
+
+                            {req.message && (
+                              <div className="text-xs text-stone-700 bg-white p-3 rounded-xl border border-stone-200 italic">
+                                &ldquo;{req.message}&rdquo;
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                            <div className="text-xs text-stone-500">
+                              {isPending && (
+                                <span>No money exchanged • Free campus barter</span>
+                              )}
+                              {isAccepted && (
+                                <span className="text-emerald-700 font-medium">
+                                  Ready for campus exchange meetup!
+                                </span>
+                              )}
+                              {isRejected && (
+                                <span className="text-stone-400">
+                                  Request was declined.
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {isPending && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (updateExchangeRequestStatus) {
+                                        updateExchangeRequestStatus(req.id, "Rejected");
+                                      }
+                                    }}
+                                    className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-100 text-xs font-bold transition-all"
+                                  >
+                                    Decline Request
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (updateExchangeRequestStatus) {
+                                        updateExchangeRequestStatus(req.id, "Accepted");
+                                      }
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5"
+                                  >
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    <span>Accept Exchange</span>
+                                  </button>
+                                </>
+                              )}
+
+                              {isAccepted && (
+                                <>
+                                  <Link
+                                    href="/messages"
+                                    className="px-4 py-2 rounded-xl bg-[#0F382C] text-amber-300 hover:bg-[#154d3d] text-xs font-bold shadow-xs transition-all flex items-center gap-1.5"
+                                  >
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                    <span>Message {req.senderName.split(" ")[0]}</span>
+                                  </Link>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (updateExchangeRequestStatus) {
+                                        updateExchangeRequestStatus(req.id, "Rejected");
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium transition-all"
+                                  >
+                                    Cancel Deal
+                                  </button>
+                                </>
+                              )}
+
+                              {isRejected && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (updateExchangeRequestStatus) {
+                                      updateExchangeRequestStatus(req.id, "Accepted");
+                                    }
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-xs font-bold transition-all"
+                                >
+                                  Reconsider & Accept
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
           {/* TAB 5: MESSAGES */}
           {activeTab === "messages" && (
             <div className="bg-white rounded-3xl border border-stone-200 shadow-md overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[500px] animate-in fade-in duration-200">
               {/* Message Threads List */}
               <div className="md:col-span-5 border-r border-stone-200 p-4 space-y-3">
-                <h2 className="font-bold text-stone-900 text-sm pb-2 border-b border-stone-100 flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#0F382C]" />
-                  <span>Buyer Inquiries ({messages.length})</span>
-                </h2>
+                <div className="flex items-center justify-between pb-2 border-b border-stone-100">
+                  <h2 className="font-bold text-stone-900 text-sm flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-[#0F382C]" />
+                    <span>Buyer Inquiries ({displayMessages.length})</span>
+                  </h2>
+                  <Link
+                    href="/messages"
+                    className="text-[11px] font-bold text-[#0F382C] hover:underline"
+                  >
+                    Open Messages ↗
+                  </Link>
+                </div>
 
                 <div className="space-y-2">
-                  {messages.map((msg) => (
+                  {displayMessages.map((msg) => (
                     <button
                       key={msg.id}
                       type="button"
-                      onClick={() => setSelectedMessage(msg)}
+                      onClick={() => setSelectedMessageId(msg.id)}
                       className={`w-full text-left p-3 rounded-2xl border transition-all ${
                         selectedMessage?.id === msg.id
                           ? "bg-amber-50/70 border-amber-300 shadow-xs"
@@ -1148,15 +1588,47 @@ export default function SellerDashboardPage() {
                         Discussing: {selectedMessage?.book}
                       </p>
                     </div>
-                    <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                      Active Chat
-                    </span>
+                    <Link
+                      href={`/messages?convId=${selectedMessage?.id || ""}`}
+                      className="text-xs font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-3 py-1 rounded-full transition-colors"
+                    >
+                      Open Full Chat ↗
+                    </Link>
                   </div>
 
-                  <div className="space-y-3">
-                    <div className="p-3.5 rounded-2xl bg-stone-100 text-xs text-stone-800 max-w-sm">
-                      {selectedMessage?.lastMessage}
-                    </div>
+                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
+                    {selectedMessage?.allMessages && selectedMessage.allMessages.length > 0 ? (
+                      selectedMessage.allMessages.map((m) => {
+                        const isMe = m.senderRole === "Seller" || m.senderName === "You";
+                        return (
+                          <div
+                            key={m.id || Math.random()}
+                            className={`flex ${isMe ? "justify-end" : "justify-start"}`}
+                          >
+                            <div
+                              className={`p-3 rounded-2xl text-xs max-w-sm ${
+                                isMe
+                                  ? "bg-[#0F382C] text-white rounded-br-none"
+                                  : "bg-stone-100 text-stone-800 rounded-bl-none"
+                              }`}
+                            >
+                              <p>{m.text}</p>
+                              <span
+                                className={`text-[9px] block mt-1 ${
+                                  isMe ? "text-amber-300/80 text-right" : "text-stone-400"
+                                }`}
+                              >
+                                {m.time}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="p-3.5 rounded-2xl bg-stone-100 text-xs text-stone-800 max-w-sm">
+                        {selectedMessage?.lastMessage}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1417,6 +1889,45 @@ export default function SellerDashboardPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Book Confirmation Dialog */}
+      {bookToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-stone-200 space-y-4 animate-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center mx-auto">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div className="text-center space-y-1">
+              <h3 className="text-lg font-bold text-stone-900">
+                Delete Book Listing?
+              </h3>
+              <p className="text-xs text-stone-500 leading-relaxed">
+                Are you sure you want to remove <strong className="text-stone-800">"{bookToDelete.title}"</strong> from your campus listings? This cannot be undone.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setBookToDelete(null)}
+                className="py-2.5 px-4 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs font-bold transition-colors"
+              >
+                Keep Listing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteBook(bookToDelete.id);
+                  setBookToDelete(null);
+                  showToast(`"${bookToDelete.title}" removed from listings.`, "info");
+                }}
+                className="py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-md transition-colors"
+              >
+                Confirm Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

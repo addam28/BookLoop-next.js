@@ -1,54 +1,76 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen,
-  Repeat,
   Mail,
   Lock,
-  User,
-  Building2,
-  GraduationCap,
+  ArrowRight,
   ShieldCheck,
   CheckCircle2,
-  ArrowRight,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Sparkles,
+  KeyRound,
+  GraduationCap,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter();
-  const { setCurrentUser, showToast } = useBookContext();
-  const [isRegister, setIsRegister] = useState(false);
+  const searchParams = useSearchParams();
+  const redirectUrl = searchParams.get("redirect") || "/";
+
+  const { login, currentUser, showToast } = useBookContext();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [college, setCollege] = useState("Delhi Technological University");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  // Quick autofill demo account
+  const handleAutofillDemo = () => {
+    setEmail("aarav.sharma@dtu.ac.in");
+    setPassword("password123");
+    setError("");
+  };
+
+  const handleLoginSubmit = (e) => {
     e.preventDefault();
-    setCurrentUser({
-      name: name || (isRegister ? "New Student" : "Aarav Sharma"),
-      email: email || "student@college.edu",
-      college: college,
-      avatar:
-        "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=120",
-      isLoggedIn: true,
-    });
-    showToast(
-      isRegister
-        ? "Account created successfully! Welcome to BookLoop."
-        : "Welcome back to BookLoop!",
-      "success"
-    );
-    router.push("/");
+    setError("");
+
+    // Validate fields
+    if (!email.trim()) {
+      setError("Please enter your college email address.");
+      return;
+    }
+    if (!password.trim()) {
+      setError("Please enter your password.");
+      return;
+    }
+
+    setLoading(true);
+
+    // Call context login
+    const result = login({ email, password });
+
+    setLoading(false);
+
+    if (result.success) {
+      router.push(redirectUrl);
+    } else {
+      setError(result.error || "Login failed. Please check credentials.");
+    }
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <div className="bg-white rounded-3xl border border-stone-200/90 shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[580px]">
-        {/* Left Column: Visual & Perks */}
+        {/* Left Column: Visual Brand & Student Perks */}
         <div className="lg:col-span-5 bg-gradient-to-br from-[#0F382C] via-[#144436] to-[#0A261E] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
           <div className="relative z-10 space-y-6">
             <Link href="/" className="inline-flex items-center gap-2.5">
@@ -60,29 +82,31 @@ export default function LoginPage() {
                   Book<span className="text-amber-400">Loop</span>
                 </span>
                 <span className="text-[10px] text-amber-200/80 -mt-1 font-medium">
-                  College Exchange & Selling Portal
+                  College Exchange &amp; Selling Portal
                 </span>
               </div>
             </Link>
 
             <div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight">
-                One Account for All Campus Reading Needs.
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-600/30">
+                Verified Student Access
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight mt-2">
+                Log In to Your Campus Account.
               </h2>
               <p className="text-xs sm:text-sm text-stone-200 mt-2 leading-relaxed">
-                Connect with verified seniors and classmates to save money on
-                semester coursebooks, lab manuals, and exam guides.
+                Connect with classmates, manage your book listings, and track semester textbook orders in real-time.
               </p>
             </div>
 
             <div className="space-y-3 pt-2">
               {[
-                "100% Student-to-Student Campus Marketplace",
-                "Direct Barter Swaps with Zero Transaction Fees",
-                "Physical Handover at Library or Campus Canteen",
-                "Instant In-App Chat with Verified Sellers",
+                "Save up to 70% compared to new retail bookstores",
+                "Instant P2P chat with sellers for campus meetup scheduling",
+                "Verified student-to-student book exchange network",
+                "Digital invoice generation with zero platform fees",
               ].map((perk, idx) => (
-                <div key={idx} className="flex items-center gap-2 text-xs text-stone-200">
+                <div key={idx} className="flex items-center gap-2.5 text-xs text-stone-200">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                   <span>{perk}</span>
                 </div>
@@ -91,160 +115,124 @@ export default function LoginPage() {
           </div>
 
           <div className="relative z-10 pt-6 border-t border-white/15 text-xs text-stone-300">
-            Trusted by 14,000+ students across 45+ premier university campuses.
+            Trusted by 14,000+ university students across premier engineering &amp; degree colleges.
           </div>
         </div>
 
-        {/* Right Column: Auth Form */}
+        {/* Right Column: Login Form */}
         <div className="lg:col-span-7 p-8 sm:p-12 flex flex-col justify-center">
           <div className="max-w-md mx-auto w-full space-y-6">
             <div>
-              <div className="flex p-1 rounded-xl bg-stone-100 text-xs font-semibold mb-4">
-                <button
-                  type="button"
-                  onClick={() => setIsRegister(false)}
-                  className={`flex-1 py-2 rounded-lg transition-all ${
-                    !isRegister
-                      ? "bg-white text-[#0F382C] shadow-xs"
-                      : "text-stone-500 hover:text-stone-900"
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsRegister(true)}
-                  className={`flex-1 py-2 rounded-lg transition-all ${
-                    isRegister
-                      ? "bg-white text-[#0F382C] shadow-xs"
-                      : "text-stone-500 hover:text-stone-900"
-                  }`}
-                >
-                  Register New Student
-                </button>
-              </div>
-
-              <h3 className="text-2xl font-extrabold text-[#0F382C]">
-                {isRegister ? "Create Student Account" : "Welcome Back"}
-              </h3>
-              <p className="text-xs text-stone-500 mt-1">
-                {isRegister
-                  ? "Enter your details to join your college's book exchange network."
-                  : "Enter your university email or registered account to continue."}
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F382C]">
+                Student Sign In
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-500 mt-1">
+                Enter your registered college credentials to access your portal.
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
-              {isRegister && (
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Full Name
-                  </label>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-stone-400 absolute left-3 top-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      required
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="e.g. Aarav Sharma"
-                      className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C]"
-                    />
-                  </div>
+            {/* Quick Demo Autofill Banner */}
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <KeyRound className="w-4 h-4 text-amber-700 shrink-0" />
+                <div className="min-w-0">
+                  <p className="font-bold text-amber-950 text-[11px]">Testing as Examiner/Demo?</p>
+                  <p className="text-[10px] text-stone-600 truncate">aarav.sharma@dtu.ac.in / password123</p>
                 </div>
-              )}
+              </div>
+              <button
+                type="button"
+                onClick={handleAutofillDemo}
+                className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-[10px] shrink-0 shadow-2xs transition-colors"
+              >
+                Autofill Demo
+              </button>
+            </div>
 
+            {/* Error Message Box */}
+            {error && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-800 animate-in fade-in duration-150">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {/* Login Form */}
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              {/* Email Field */}
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  College Email / Personal Email
+                  College Email Address <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-3 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="student@college.edu or gmail"
-                    className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C]"
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setError("");
+                    }}
+                    placeholder="e.g. aarav.sharma@dtu.ac.in"
+                    className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#0F382C] focus:bg-white text-stone-900 transition-colors"
                   />
                 </div>
               </div>
 
+              {/* Password Field */}
               <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-stone-700">
+                    Password <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-[10px] text-stone-400">Min 6 characters</span>
+                </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-stone-400 absolute left-3 top-3 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C]"
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError("");
+                    }}
+                    placeholder="Enter account password"
+                    className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#0F382C] focus:bg-white text-stone-900 transition-colors"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600 p-1"
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
-              {isRegister && (
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    College / Campus
-                  </label>
-                  <div className="relative">
-                    <Building2 className="w-4 h-4 text-stone-400 absolute left-3 top-3 pointer-events-none" />
-                    <select
-                      value={college}
-                      onChange={(e) => setCollege(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C] bg-white cursor-pointer"
-                    >
-                      <option value="Delhi Technological University (DTU)">
-                        Delhi Technological University (DTU)
-                      </option>
-                      <option value="IIT Roorkee">IIT Roorkee</option>
-                      <option value="NIT Trichy">NIT Trichy</option>
-                      <option value="BITS Pilani">BITS Pilani</option>
-                      <option value="BMS College of Engineering">
-                        BMS College of Engineering
-                      </option>
-                      <option value="Jadavpur University">
-                        Jadavpur University
-                      </option>
-                      <option value="St. Xavier's College">
-                        St. Xavier's College
-                      </option>
-                      <option value="Other Campus">Other Campus</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-
+              {/* Sign In Submit Button */}
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] text-amber-300 font-bold text-xs sm:text-sm shadow-md transition-colors flex items-center justify-center gap-2"
+                disabled={loading}
+                className="w-full py-3 px-4 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] active:scale-[0.98] text-amber-300 font-bold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 mt-2 disabled:bg-stone-300"
               >
-                <span>
-                  {isRegister ? "Join BookLoop Network" : "Sign In to BookLoop"}
-                </span>
+                <span>{loading ? "Verifying..." : "Sign In to BookLoop"}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-
-              <div className="pt-2 text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEmail("demo.student@dtu.ac.in");
-                    setPassword("password123");
-                    setName("Demo Student");
-                  }}
-                  className="text-xs text-amber-800 hover:underline font-semibold"
-                >
-                  ⚡ Click to autofill Demo Student Credentials
-                </button>
-              </div>
             </form>
+
+            {/* Registration Link */}
+            <div className="text-center pt-4 border-t border-stone-100 text-xs text-stone-600">
+              <span>Don't have an account yet? </span>
+              <Link
+                href={`/register${redirectUrl !== "/" ? `?redirect=${encodeURIComponent(redirectUrl)}` : ""}`}
+                className="font-bold text-[#0F382C] hover:underline"
+              >
+                Create Student Account →
+              </Link>
+            </div>
           </div>
         </div>
       </div>
@@ -252,3 +240,16 @@ export default function LoginPage() {
   );
 }
 
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#FAF8F4]">
+          <div className="text-xs font-bold text-stone-500">Loading Login...</div>
+        </div>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
+  );
+}

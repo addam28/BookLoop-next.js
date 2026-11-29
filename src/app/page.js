@@ -30,6 +30,7 @@ import SearchBar from "@/components/SearchBar";
 import CategoryCard from "@/components/CategoryCard";
 import BookCard from "@/components/BookCard";
 import IsbnSearch from "@/components/IsbnSearch";
+import { useBookContext } from "@/context/BookContext";
 import {
   categoriesData,
   featuredBooksData,
@@ -40,9 +41,11 @@ import {
 
 export default function Home() {
   const [selectedFilter, setSelectedFilter] = useState("all");
+  const context = useBookContext();
+  const allBooks = context?.books && context.books.length > 0 ? context.books : featuredBooksData;
 
   // Filter books dynamically based on selected tab
-  const filteredBooks = featuredBooksData.filter((book) => {
+  const filteredBooks = allBooks.filter((book) => {
     if (selectedFilter === "all") return true;
     if (selectedFilter === "exchange") return book.availableForExchange;
     return book.category.toLowerCase().replace(/\s+/g, "-") === selectedFilter;

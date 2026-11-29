@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   X,
   Star,
@@ -19,6 +21,7 @@ import {
 import { useBookContext } from "@/context/BookContext";
 
 export default function QuickViewModal() {
+  const router = useRouter();
   const {
     quickViewBook,
     setQuickViewBook,
@@ -26,11 +29,35 @@ export default function QuickViewModal() {
     toggleWishlist,
     isWishlisted,
     showToast,
+    addOrder,
   } = useBookContext();
 
   if (!quickViewBook) return null;
 
   const wishlisted = isWishlisted(quickViewBook.id);
+
+  const handleBuyNow = () => {
+    if (addOrder) {
+      const newOrd = addOrder({
+        bookId: quickViewBook.id,
+        title: quickViewBook.title,
+        author: quickViewBook.author,
+        coverImage: quickViewBook.coverImage,
+        sellerName: quickViewBook.seller?.name || "Campus Student Seller",
+        sellerCollege: quickViewBook.seller?.college || "Delhi Technological University (DTU)",
+        sellerDept: quickViewBook.seller?.department || "Campus",
+        price: quickViewBook.price,
+        originalPrice: quickViewBook.originalPrice,
+        meetupLocation: quickViewBook.seller?.meetupLocation || "Central Library Fountain",
+      });
+      setQuickViewBook(null);
+      router.push(`/orders/${newOrd.id}`);
+    } else {
+      addToCart(quickViewBook);
+      setQuickViewBook(null);
+      router.push("/cart");
+    }
+  };
 
   const handleShare = () => {
     if (navigator.share) {
@@ -220,35 +247,56 @@ export default function QuickViewModal() {
             </div>
 
             {/* Actions */}
-            <div className="pt-2 flex flex-col sm:flex-row gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  addToCart(quickViewBook);
-                  setQuickViewBook(null);
-                }}
-                className="flex-1 flex items-center justify-center gap-2 bg-[#0F382C] hover:bg-[#154b3b] text-amber-300 font-bold py-3 px-4 rounded-xl shadow-md transition-colors text-sm"
-              >
-                <ShoppingCart className="w-4 h-4 text-amber-400" />
-                <span>Add to Cart (₹{quickViewBook.price})</span>
-              </button>
+            <div className="pt-2 flex flex-col gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleBuyNow}
+                  className="flex items-center justify-center gap-2 bg-[#D97706] hover:bg-[#b45309] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-colors text-sm"
+                >
+                  <Sparkles className="w-4 h-4 text-amber-100" />
+                  <span>Buy Now (₹{quickViewBook.price})</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => toggleWishlist(quickViewBook)}
-                className={`flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl border text-sm font-semibold transition-colors ${
-                  wishlisted
-                    ? "bg-rose-50 border-rose-300 text-rose-600"
-                    : "border-stone-300 text-stone-700 hover:bg-stone-50"
-                }`}
-              >
-                <Heart
-                  className={`w-4 h-4 ${
-                    wishlisted ? "fill-rose-500 stroke-rose-500" : ""
+                <button
+                  type="button"
+                  onClick={() => {
+                    addToCart(quickViewBook);
+                    setQuickViewBook(null);
+                  }}
+                  className="flex items-center justify-center gap-2 bg-[#0F382C] hover:bg-[#154b3b] text-amber-300 font-bold py-3 px-4 rounded-xl shadow-md transition-colors text-sm"
+                >
+                  <ShoppingCart className="w-4 h-4 text-amber-400" />
+                  <span>Add to Cart</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href={`/books/${quickViewBook.id}`}
+                  onClick={() => setQuickViewBook(null)}
+                  className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-50 text-xs font-semibold text-center"
+                >
+                  <span>Full Details &amp; Chat</span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => toggleWishlist(quickViewBook)}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors ${
+                    wishlisted
+                      ? "bg-rose-50 border-rose-300 text-rose-600"
+                      : "border-stone-300 text-stone-700 hover:bg-stone-50"
                   }`}
-                />
-                <span>{wishlisted ? "Wishlisted" : "Save"}</span>
-              </button>
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      wishlisted ? "fill-rose-500 stroke-rose-500" : ""
+                    }`}
+                  />
+                  <span>{wishlisted ? "In Wishlist" : "Save to Wishlist"}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>

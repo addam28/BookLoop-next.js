@@ -98,13 +98,25 @@ export default function BookCard({ book }) {
             alt={book.title}
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
+            onError={(e) => {
+              e.currentTarget.src =
+                "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600";
+            }}
           />
 
           {/* Quick Preview Hover Overlay */}
           <div className="absolute inset-0 bg-[#0F382C]/50 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center gap-2 z-15 backdrop-blur-[2px]">
-            <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-stone-900 text-xs font-semibold shadow-lg">
-              <Eye className="w-3.5 h-3.5 text-[#0F382C]" /> View Details
-            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (setQuickViewBook) setQuickViewBook(book);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-stone-900 text-xs font-bold shadow-lg hover:bg-amber-50 hover:text-[#0F382C] transition-all transform hover:scale-105"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#0F382C]" /> Quick Preview
+            </button>
           </div>
         </Link>
       </div>

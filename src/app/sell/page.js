@@ -20,7 +20,7 @@ import { useBookContext } from "@/context/BookContext";
 
 function SellContent() {
   const searchParams = useSearchParams();
-  const { showToast } = useBookContext();
+  const { showToast, addBook } = useBookContext();
 
   const queryTitle = searchParams.get("title") || "";
   const queryAuthor = searchParams.get("author") || "";
@@ -45,6 +45,7 @@ function SellContent() {
   });
 
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [createdBook, setCreatedBook] = useState(null);
 
   // Update if query parameters change
   useEffect(() => {
@@ -75,8 +76,29 @@ function SellContent() {
       showToast("Please fill in required book fields", "info");
       return;
     }
+
+    if (addBook) {
+      const newBook = addBook({
+        title: formData.title,
+        author: formData.author,
+        isbn: formData.isbn || "N/A",
+        category: formData.category || "Computer Science",
+        condition: formData.condition || "Like New",
+        price: Number(formData.sellingPrice),
+        originalPrice: Number(formData.originalPrice) || Number(formData.sellingPrice) * 1.5,
+        edition: formData.edition || "Latest Edition",
+        semester: formData.semester || "Semester Course",
+        listingType: formData.allowExchange ? "Exchange" : "Sell",
+        availableForExchange: Boolean(formData.allowExchange),
+        exchangeWishlist: formData.exchangeWishlist || "Open to syllabus books",
+        meetupLocation: formData.meetupLocation || "Central Library Lawn",
+        description: formData.description || "Student verified copy.",
+      });
+      setCreatedBook(newBook);
+    }
+
     setIsSubmitted(true);
-    showToast(`"${formData.title}" listed successfully!`, "success");
+    showToast(`"${formData.title}" published! Live on Explore Books & Dashboard.`, "success");
   };
 
   return (
@@ -118,9 +140,15 @@ function SellContent() {
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
               href="/books"
-              className="px-6 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow"
+              className="px-6 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow hover:bg-[#144838] transition-colors"
             >
-              View in Campus Catalog
+              View on Explore Books
+            </Link>
+            <Link
+              href="/seller/dashboard"
+              className="px-6 py-2.5 rounded-xl bg-amber-100 text-amber-950 font-bold text-xs border border-amber-300 shadow-2xs hover:bg-amber-200 transition-colors"
+            >
+              View in Seller Dashboard
             </Link>
             <button
               type="button"

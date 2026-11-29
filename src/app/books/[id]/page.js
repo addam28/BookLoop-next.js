@@ -34,8 +34,17 @@ export default function BookDetailPage() {
   const router = useRouter();
   const bookId = params?.id;
 
-  const { books, addToCart, toggleWishlist, isWishlisted, setIsCartOpen, showToast } =
-    useBookContext();
+  const {
+    books,
+    addToCart,
+    toggleWishlist,
+    isWishlisted,
+    setIsCartOpen,
+    showToast,
+    addOrder,
+    sendMessageToSeller,
+    currentUser,
+  } = useBookContext();
 
   const book = books.find((b) => b.id === bookId) || getBookById(bookId);
 
@@ -45,6 +54,7 @@ export default function BookDetailPage() {
     `Hi ${book?.seller?.name || "Seller"}, I'm interested in buying "${book?.title}". Is it still available for campus pickup?`
   );
   const [messageSent, setMessageSent] = useState(false);
+  const [createdConvId, setCreatedConvId] = useState(null);
 
   if (!book) {
     return (
@@ -96,19 +106,47 @@ export default function BookDetailPage() {
     .slice(0, 3);
 
   const handleBuyNow = () => {
-    addToCart(book);
-    router.push("/cart");
+    if (addOrder) {
+      const newOrd = addOrder({
+        bookId: book.id,
+        title: book.title,
+        author: book.author,
+        coverImage: book.coverImage,
+        sellerName: book.seller?.name || "Campus Seller",
+        sellerCollege: book.seller?.college || "Delhi Technological University (DTU)",
+        sellerDept: book.seller?.department || "CSE",
+        sellerPhone: "+91 98765 43210",
+        price: book.price,
+        originalPrice: book.originalPrice,
+        meetupLocation: book.seller?.meetupLocation || "Central Library Fountain",
+      });
+      router.push(`/orders/${newOrd.id}`);
+    } else {
+      addToCart(book);
+      router.push("/cart");
+    }
   };
 
   const handleSendMessage = (e) => {
     e.preventDefault();
     if (chatMessage.trim()) {
+      let convId = null;
+      if (sendMessageToSeller) {
+        convId = sendMessageToSeller({
+          seller: book.seller,
+          book: {
+            id: book.id,
+            title: book.title,
+            price: book.price,
+            condition: book.condition,
+            coverImage: book.coverImage,
+          },
+          message: chatMessage.trim(),
+          buyer: currentUser,
+        });
+        setCreatedConvId(convId);
+      }
       setMessageSent(true);
-      showToast(`Message sent to ${book.seller.name}!`, "success");
-      setTimeout(() => {
-        setIsContactModalOpen(false);
-        setMessageSent(false);
-      }, 1800);
     }
   };
 
@@ -436,14 +474,33 @@ export default function BookDetailPage() {
 
             {/* Modal Body */}
             {messageSent ? (
-              <div className="p-8 text-center space-y-3">
+              <div className="p-8 text-center space-y-4">
                 <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
                 <h4 className="font-bold text-stone-900 text-lg">
-                  Message Delivered!
+                  Message Delivered to {book.seller.name}!
                 </h4>
-                <p className="text-xs text-stone-500">
-                  {book.seller.name} will receive this on their campus portal. Check "My Orders" for replies.
+                <p className="text-xs text-stone-500 max-w-sm mx-auto">
+                  Your inquiry has been placed into the campus messaging thread. You can view replies and coordinate the handover in Messages.
                 </p>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
+                  <Link
+                    href={`/messages${createdConvId ? `?convId=${createdConvId}` : ""}`}
+                    className="px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow-md hover:bg-[#144838] transition-all"
+                  >
+                    Open Messages Section
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsContactModalOpen(false);
+                      setMessageSent(false);
+                      setChatMessage("");
+                    }}
+                    className="px-4 py-2.5 rounded-xl border border-stone-300 text-stone-700 text-xs font-semibold hover:bg-stone-50 transition-colors"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleSendMessage} className="p-6 space-y-4">

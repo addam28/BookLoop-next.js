@@ -18,13 +18,16 @@ import {
   ChevronDown,
   Building2,
   LogIn,
+  LogOut,
   LayoutDashboard,
+  MessageSquare,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 
 export default function Navbar() {
   const pathname = usePathname();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const {
     cartItemCount,
@@ -34,6 +37,7 @@ export default function Navbar() {
     setIsAuthModalOpen,
     setAuthMode,
     currentUser,
+    logout,
   } = useBookContext();
 
   // Detect scroll for subtle shadow
@@ -56,7 +60,9 @@ export default function Navbar() {
     { name: "ISBN Search", href: "/isbn-search", badge: "API" },
     { name: "Sell Books", href: "/sell", badge: "Earn ₹" },
     { name: "Exchange", href: "/exchange", badge: "Swap" },
+    { name: "Messages", href: "/messages", badge: "Chat" },
     { name: "My Orders", href: "/orders" },
+    { name: "Tech Specs", href: "/tech-specs", badge: "React/Next" },
   ];
 
   const isActive = (href) => {
@@ -142,12 +148,23 @@ export default function Navbar() {
               <Search className="w-5 h-5" />
             </Link>
 
-            {/* Wishlist Icon Button */}
-            <button
-              type="button"
-              onClick={() => setIsWishlistOpen(true)}
+            {/* Messages Icon Button */}
+            <Link
+              href="/messages"
+              className="relative p-2 sm:p-2.5 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
+              aria-label="View Messages"
+              title="Campus Messages & Chat"
+            >
+              <MessageSquare className="w-5 h-5" />
+              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white" />
+            </Link>
+
+            {/* Wishlist Link Button */}
+            <Link
+              href="/wishlist"
               className="relative p-2 sm:p-2.5 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
               aria-label="View Wishlist"
+              title="Saved Books Wishlist"
             >
               <Heart className="w-5 h-5" />
               {wishlistCount > 0 && (
@@ -155,14 +172,14 @@ export default function Navbar() {
                   {wishlistCount}
                 </span>
               )}
-            </button>
+            </Link>
 
-            {/* Shopping Cart Button */}
-            <button
-              type="button"
-              onClick={() => setIsCartOpen(true)}
+            {/* Shopping Cart Link Button */}
+            <Link
+              href="/cart"
               className="relative p-2 sm:p-2.5 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
               aria-label="View Shopping Cart"
+              title="Shopping Cart"
             >
               <ShoppingBag className="w-5 h-5" />
               {cartItemCount > 0 && (
@@ -170,11 +187,11 @@ export default function Navbar() {
                   {cartItemCount}
                 </span>
               )}
-            </button>
+            </Link>
 
-            {/* User Profile / Seller Dashboard */}
+            {/* User Profile / Seller Dashboard (Requirement 7: Display logged-in user's name in navbar) */}
             {currentUser?.isLoggedIn ? (
-              <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-stone-200">
+              <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-stone-200 relative">
                 <Link
                   href="/seller/dashboard"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100/90 hover:bg-amber-200 text-amber-950 text-xs font-bold transition-colors border border-amber-300/80 shadow-2xs"
@@ -183,42 +200,113 @@ export default function Navbar() {
                   <span>Dashboard</span>
                 </Link>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("login");
-                    setIsAuthModalOpen(true);
-                  }}
-                  className="flex items-center gap-2 p-1.5 pr-3 rounded-xl hover:bg-stone-100 transition-colors text-left"
-                >
-                  <img
-                    src={currentUser.avatar}
-                    alt={currentUser.name}
-                    className="w-8 h-8 rounded-full object-cover ring-2 ring-[#0F382C]/30"
-                  />
-                  <div className="hidden xl:block text-left">
-                    <p className="text-xs font-bold text-stone-900 leading-none">
-                      {currentUser.name}
-                    </p>
-                    <p className="text-[10px] text-stone-500 truncate max-w-[110px]">
-                      {currentUser.college}
-                    </p>
-                  </div>
-                  <ChevronDown className="w-3.5 h-3.5 text-stone-400 hidden xl:block" />
-                </button>
+                {/* Profile Pill with Dropdown */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
+                    className="flex items-center gap-2 p-1.5 pr-2.5 rounded-xl hover:bg-stone-100 transition-colors text-left border border-stone-200 bg-white"
+                  >
+                    <img
+                      src={currentUser.avatar}
+                      alt={currentUser.name}
+                      className="w-7 h-7 rounded-full object-cover ring-2 ring-[#0F382C]/30"
+                    />
+                    <div className="text-left">
+                      <p className="text-xs font-bold text-stone-900 leading-tight">
+                        {currentUser.name}
+                      </p>
+                      <p className="text-[10px] text-emerald-700 font-semibold leading-tight">
+                        Student Account
+                      </p>
+                    </div>
+                    <ChevronDown className="w-3.5 h-3.5 text-stone-400 ml-0.5" />
+                  </button>
+
+                  {/* Dropdown Menu */}
+                  {isUserMenuOpen && (
+                    <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-stone-200 py-2 z-50 animate-in fade-in zoom-in-95 duration-150">
+                      <div className="px-4 py-2 border-b border-stone-100">
+                        <p className="text-xs font-bold text-stone-900 truncate">
+                          {currentUser.name}
+                        </p>
+                        <p className="text-[10px] text-stone-500 truncate">
+                          {currentUser.email}
+                        </p>
+                      </div>
+
+                      <div className="py-1">
+                        <Link
+                          href="/profile"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 hover:text-[#0F382C]"
+                        >
+                          <User className="w-3.5 h-3.5 text-stone-400" />
+                          <span>Student Profile</span>
+                        </Link>
+
+                        <Link
+                          href="/seller/dashboard"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 hover:text-[#0F382C]"
+                        >
+                          <LayoutDashboard className="w-3.5 h-3.5 text-stone-400" />
+                          <span>Seller Dashboard</span>
+                        </Link>
+
+                        <Link
+                          href="/orders"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 hover:text-[#0F382C]"
+                        >
+                          <Package className="w-3.5 h-3.5 text-stone-400" />
+                          <span>My Orders &amp; Swaps</span>
+                        </Link>
+
+                        <Link
+                          href="/messages"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 hover:text-[#0F382C]"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 text-stone-400" />
+                          <span>Campus Messages</span>
+                        </Link>
+                      </div>
+
+                      <div className="pt-1 border-t border-stone-100">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsUserMenuOpen(false);
+                            logout();
+                          }}
+                          className="w-full flex items-center gap-2 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 text-left transition-colors"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode("login");
-                  setIsAuthModalOpen(true);
-                }}
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-stone-900 hover:bg-[#0F382C] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all duration-200"
-              >
-                <LogIn className="w-4 h-4 text-amber-300" />
-                <span>Login / Register</span>
-              </button>
+              <div className="hidden sm:flex items-center gap-2">
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-stone-700 hover:text-[#0F382C] text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <LogIn className="w-4 h-4 text-stone-400" />
+                  <span>Log In</span>
+                </Link>
+
+                <Link
+                  href="/register"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] text-amber-300 text-xs sm:text-sm font-bold shadow-sm transition-all duration-200"
+                >
+                  <span>Register</span>
+                </Link>
+              </div>
             )}
 
             {/* Mobile Hamburger Menu Toggle */}
@@ -244,27 +332,45 @@ export default function Navbar() {
           <div className="px-4 pt-3 pb-6 space-y-2">
             {/* User Info Bar if logged in */}
             {currentUser?.isLoggedIn ? (
-              <div className="flex items-center gap-3 p-3 rounded-xl bg-stone-50 border border-stone-200 mb-3">
-                <img
-                  src={currentUser.avatar}
-                  alt={currentUser.name}
-                  className="w-10 h-10 rounded-full object-cover ring-2 ring-emerald-600/30"
-                />
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-stone-900">
-                    {currentUser.name}
-                  </p>
-                  <p className="text-xs text-stone-500">
-                    {currentUser.college}
-                  </p>
+              <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 mb-3 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <img
+                    src={currentUser.avatar}
+                    alt={currentUser.name}
+                    className="w-10 h-10 rounded-full object-cover ring-2 ring-[#0F382C]/30"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold text-stone-900 truncate">
+                      {currentUser.name}
+                    </p>
+                    <p className="text-xs text-stone-500 truncate">
+                      {currentUser.college}
+                    </p>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAuthModalOpen(true)}
-                  className="text-xs font-semibold text-emerald-800 hover:underline"
-                >
-                  Manage
-                </button>
+
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-stone-200">
+                  <Link
+                    href="/profile"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs font-bold text-stone-700"
+                  >
+                    <User className="w-3.5 h-3.5 text-stone-500" />
+                    <span>Profile</span>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      logout();
+                    }}
+                    className="flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
               </div>
             ) : null}
 
@@ -280,17 +386,24 @@ export default function Navbar() {
             )}
 
             {!currentUser?.isLoggedIn && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAuthModalOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-semibold text-sm mb-3 shadow"
-              >
-                <LogIn className="w-4 h-4" />
-                <span>Student Login / Register</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                <Link
+                  href="/login"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-stone-300 text-stone-800 font-bold text-xs bg-white"
+                >
+                  <LogIn className="w-4 h-4 text-stone-500" />
+                  <span>Student Sign In</span>
+                </Link>
+
+                <Link
+                  href="/register"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow"
+                >
+                  <span>Register Free</span>
+                </Link>
+              </div>
             )}
 
             {/* Navigation links */}
@@ -321,29 +434,23 @@ export default function Navbar() {
 
             {/* Quick Actions in Mobile Menu */}
             <div className="pt-4 border-t border-stone-100 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsWishlistOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
+              <Link
+                href="/wishlist"
+                onClick={() => setIsMobileMenuOpen(false)}
                 className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-stone-200 text-stone-700 text-xs font-semibold hover:bg-stone-50"
               >
                 <Heart className="w-4 h-4 text-rose-500" />
                 <span>Wishlist ({wishlistCount})</span>
-              </button>
+              </Link>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCartOpen(true);
-                  setIsMobileMenuOpen(false);
-                }}
+              <Link
+                href="/cart"
+                onClick={() => setIsMobileMenuOpen(false)}
                 className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold"
               >
                 <ShoppingBag className="w-4 h-4 text-amber-700" />
                 <span>Cart ({cartItemCount})</span>
-              </button>
+              </Link>
             </div>
           </div>
         </div>
