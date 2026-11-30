@@ -118,7 +118,7 @@ function BooksContent() {
     sortBy !== "featured";
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Page Header Banner */}
       <div className="bg-gradient-to-br from-[#0F382C] to-[#164839] rounded-3xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden">
         {/* Decorative backdrop */}
@@ -400,7 +400,7 @@ export default function BooksPage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+        <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
           <div className="h-10 w-48 bg-stone-200/80 rounded-xl animate-pulse" />
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {Array.from({ length: 8 }).map((_, i) => (

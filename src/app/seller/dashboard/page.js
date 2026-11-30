@@ -428,7 +428,7 @@ export default function SellerDashboardPage() {
         </span>
       </div>
 
-      <div className="flex-1 flex max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 gap-6">
+      <div className="flex-1 flex max-w-[1600px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 gap-4 lg:gap-6">
         {/* =========================================================================
             SIDEBAR (Desktop & Responsive Mobile Overlay)
            ========================================================================= */}
@@ -439,13 +439,13 @@ export default function SellerDashboardPage() {
           />
         )}
         <aside
-          className={`w-64 shrink-0 transition-all duration-300 ${
+          className={`w-56 xl:w-64 shrink-0 transition-all duration-300 ${
             mobileSidebarOpen
               ? "fixed inset-y-0 left-0 z-40 bg-white p-6 shadow-2xl block overflow-y-auto"
               : "hidden lg:block"
           }`}
         >
-          <div className="bg-white rounded-3xl p-5 border border-stone-200/90 shadow-md space-y-6 sticky top-24">
+          <div className="bg-white rounded-3xl p-4 xl:p-5 border border-stone-200/90 shadow-md space-y-4 xl:space-y-6 sticky top-20 max-h-[calc(100vh-5.5rem)] overflow-y-auto">
             {/* Seller Info Header */}
             <div className="flex items-center gap-3 pb-4 border-b border-stone-100">
               <div className="w-12 h-12 rounded-2xl bg-[#0F382C] text-amber-300 font-bold flex items-center justify-center text-base shadow-md shrink-0">
@@ -550,7 +550,7 @@ export default function SellerDashboardPage() {
           {activeTab === "overview" && (
             <div className="space-y-6 animate-in fade-in duration-200">
               {/* Welcome Header */}
-              <div className="bg-gradient-to-r from-[#0F382C] via-[#144436] to-[#0A261E] rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="bg-gradient-to-r from-[#0F382C] via-[#144436] to-[#0A261E] rounded-3xl p-5 sm:p-7 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-amber-400 bg-amber-950/70 border border-amber-600/30 px-2.5 py-0.5 rounded">
                     Seller Portal
@@ -574,7 +574,7 @@ export default function SellerDashboardPage() {
               </div>
 
               {/* 4 Statistics Cards (Requirement: Total Books Listed, Total Books Sold, Active Orders, Total Earnings) */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
                 {/* 1. Total Books Listed */}
                 <div className="bg-white p-5 rounded-2xl border border-stone-200/90 shadow-xs flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
@@ -1351,9 +1351,9 @@ export default function SellerDashboardPage() {
                           </div>
 
                           {/* Swap Comparison Box */}
-                          <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center bg-[#FAF8F4] p-4 rounded-2xl border border-stone-200/80">
+                          <div className="grid grid-cols-1 xl:grid-cols-11 gap-4 items-center bg-[#FAF8F4] p-4 rounded-2xl border border-stone-200/80">
                             {/* Requested Book (from seller) */}
-                            <div className="md:col-span-5 flex items-start gap-3">
+                            <div className="xl:col-span-5 flex items-start gap-3">
                               <img
                                 src={
                                   req.requestedBook?.coverImage ||
@@ -1383,14 +1383,14 @@ export default function SellerDashboardPage() {
                             </div>
 
                             {/* Arrow Divider */}
-                            <div className="md:col-span-1 flex justify-center py-2 md:py-0">
+                            <div className="xl:col-span-1 flex justify-center py-2 xl:py-0">
                               <div className="w-10 h-10 rounded-full bg-white border border-stone-200 flex items-center justify-center text-[#0F382C] shadow-xs">
                                 <ArrowLeftRight className="w-5 h-5" />
                               </div>
                             </div>
 
                             {/* Offered Book (from requester) */}
-                            <div className="md:col-span-5 flex items-start gap-3">
+                            <div className="xl:col-span-5 flex items-start gap-3">
                               <img
                                 src={
                                   req.offeredBook?.coverImage ||

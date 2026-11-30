@@ -54,7 +54,17 @@ export default function Navbar() {
     setIsMobileMenuOpen(false);
   }, [pathname]);
 
-  const navLinks = [
+  const desktopNavLinks = [
+    { name: "Home", href: "/" },
+    { name: "Explore", href: "/books" },
+    { name: "ISBN Lookup", href: "/isbn-search", badge: "API" },
+    { name: "Sell Books", href: "/sell", badge: "Earn ₹" },
+    { name: "Exchange", href: "/exchange", badge: "Swap" },
+    { name: "Orders", href: "/orders" },
+    { name: "Tech Specs", href: "/tech-specs", badge: "Next.js", onlyLarge: true },
+  ];
+
+  const mobileNavLinks = [
     { name: "Home", href: "/" },
     { name: "Explore", href: "/books" },
     { name: "ISBN Lookup", href: "/isbn-search", badge: "API" },
@@ -78,8 +88,8 @@ export default function Navbar() {
           : "bg-[#FAF8F4] border-b border-stone-200/60 py-3.5"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-2 xl:gap-4">
+      <div className="w-full max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2 xl:gap-3">
           {/* Logo Area */}
           <Link href="/" className="flex items-center gap-2 group shrink-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-[#0F382C] to-[#184D3B] flex items-center justify-center text-amber-300 shadow-md group-hover:scale-105 transition-transform duration-200 ring-2 ring-amber-400/30">
@@ -90,7 +100,7 @@ export default function Navbar() {
             </div>
             <div className="flex flex-col">
               <div className="flex items-baseline gap-1">
-                <span className="font-extrabold text-lg sm:text-xl xl:text-2xl tracking-tight text-[#0F382C]">
+                <span className="font-extrabold text-lg sm:text-xl xl:text-xl 2xl:text-2xl tracking-tight text-[#0F382C]">
                   Book<span className="text-amber-600">Loop</span>
                 </span>
                 <span className="hidden md:inline-block text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded">
@@ -104,14 +114,16 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Navigation Links (Responsive for 1024px-1440px+) */}
-          <nav className="hidden xl:flex items-center gap-1 2xl:gap-2">
-            {navLinks.map((link) => {
+          <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5">
+            {desktopNavLinks.map((link) => {
               const active = isActive(link.href);
               return (
                 <Link
                   key={link.name}
                   href={link.href}
-                  className={`relative px-2.5 2xl:px-3 py-1.5 rounded-xl text-xs 2xl:text-sm font-semibold transition-all duration-200 inline-flex items-center gap-1.5 shrink-0 ${
+                  className={`relative px-2 2xl:px-2.5 py-1.5 rounded-xl text-xs 2xl:text-sm font-semibold transition-all duration-200 ${
+                    link.onlyLarge ? "hidden 2xl:inline-flex" : "inline-flex"
+                  } items-center gap-1.5 shrink-0 ${
                     active
                       ? "text-[#0F382C] bg-stone-200/70 font-bold"
                       : "text-stone-700 hover:text-[#0F382C] hover:bg-stone-200/50"
@@ -120,7 +132,7 @@ export default function Navbar() {
                   <span className="leading-none whitespace-nowrap">{link.name}</span>
                   {link.badge && (
                     <span
-                      className={`text-[9px] 2xl:text-[10px] font-bold leading-none px-1.5 py-0.5 rounded-md shrink-0 inline-flex items-center justify-center ${
+                      className={`hidden 2xl:inline-flex text-[9px] 2xl:text-[10px] font-bold leading-none px-1.5 py-0.5 rounded-md shrink-0 items-center justify-center ${
                         link.name === "Sell Books"
                           ? "bg-amber-100 text-amber-900 border border-amber-300/80"
                           : "bg-emerald-100 text-emerald-900 border border-emerald-300/80"
@@ -138,7 +150,7 @@ export default function Navbar() {
           </nav>
 
           {/* Right Action Buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Quick Explore Icon for tablet/mobile */}
             <Link
               href="/books"
@@ -151,22 +163,22 @@ export default function Navbar() {
             {/* Messages Icon Button */}
             <Link
               href="/messages"
-              className="relative p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
+              className="relative p-1.5 sm:p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
               aria-label="View Messages"
               title="Campus Messages & Chat"
             >
-              <MessageSquare className="w-5 h-5" />
-              <span className="absolute 1 top-1 right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" />
+              <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" />
             </Link>
 
             {/* Wishlist Link Button */}
             <Link
               href="/wishlist"
-              className="relative p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
+              className="relative p-1.5 sm:p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
               aria-label="View Wishlist"
               title="Saved Books Wishlist"
             >
-              <Heart className="w-5 h-5" />
+              <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
               {wishlistCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-rose-500 text-white font-bold text-[10px] sm:text-[11px] flex items-center justify-center shadow-sm">
                   {wishlistCount}
@@ -177,11 +189,11 @@ export default function Navbar() {
             {/* Shopping Cart Link Button */}
             <Link
               href="/cart"
-              className="relative p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
+              className="relative p-1.5 sm:p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors"
               aria-label="View Shopping Cart"
               title="Shopping Cart"
             >
-              <ShoppingBag className="w-5 h-5" />
+              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
               {cartItemCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-amber-600 text-white font-bold text-[10px] sm:text-[11px] flex items-center justify-center shadow-sm">
                   {cartItemCount}
@@ -191,17 +203,17 @@ export default function Navbar() {
 
             {/* User Profile / Seller Dashboard */}
             {currentUser?.isLoggedIn ? (
-              <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-stone-200 relative">
+              <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 sm:pl-2 border-l border-stone-200 relative shrink-0">
                 <Link
                   href="/seller/dashboard"
-                  className="hidden sm:inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-100/90 hover:bg-amber-200 text-amber-950 text-xs font-bold transition-colors border border-amber-300/80 shadow-2xs shrink-0"
+                  className="hidden sm:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-100/90 hover:bg-amber-200 text-amber-950 text-xs font-bold transition-colors border border-amber-300/80 shadow-2xs shrink-0"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 text-amber-800" />
                   <span>Dashboard</span>
                 </Link>
 
                 {/* Profile Pill with Dropdown */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     type="button"
                     onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
@@ -212,15 +224,15 @@ export default function Navbar() {
                       alt={currentUser.name}
                       className="w-7 h-7 rounded-full object-cover ring-2 ring-[#0F382C]/30 shrink-0"
                     />
-                    <div className="text-left hidden md:block max-w-[90px] lg:max-w-[120px]">
+                    <div className="text-left hidden lg:block max-w-[85px] 2xl:max-w-[120px]">
                       <p className="text-xs font-bold text-stone-900 leading-tight truncate">
                         {currentUser.name}
                       </p>
-                      <p className="text-[10px] text-emerald-700 font-semibold leading-tight truncate">
+                      <p className="text-[10px] text-emerald-700 font-semibold leading-tight truncate hidden 2xl:block">
                         Student Account
                       </p>
                     </div>
-                    <ChevronDown className="w-3.5 h-3.5 text-stone-400" />
+                    <ChevronDown className="w-3.5 h-3.5 text-stone-400 shrink-0" />
                   </button>
 
                   {/* Dropdown Menu */}
@@ -408,7 +420,7 @@ export default function Navbar() {
 
             {/* Navigation links */}
             <div className="space-y-1">
-              {navLinks.map((link) => {
+              {mobileNavLinks.map((link) => {
                 const active = isActive(link.href);
                 return (
                   <Link

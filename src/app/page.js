@@ -71,7 +71,7 @@ export default function Home() {
         {/* Subtle Decorative Elements */}
         <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-gradient-to-r from-amber-200/30 via-emerald-200/20 to-stone-200/40 blur-3xl pointer-events-none rounded-full" />
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
             {/* Left Column: Heading, Subtitle, Search, CTA */}
             <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
@@ -259,7 +259,7 @@ export default function Home() {
       {/* =========================================================================
           2. FEATURED CATEGORIES SECTION
          ========================================================================= */}
-      <section id="categories" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="categories" className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md mb-2">
@@ -295,7 +295,7 @@ export default function Home() {
       {/* =========================================================================
           3. FEATURED BOOKS SECTION (At least 8 cards)
          ========================================================================= */}
-      <section id="books" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="books" className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-100/80 px-2.5 py-1 rounded-md mb-2">
@@ -380,7 +380,7 @@ export default function Home() {
       {/* =========================================================================
           4. DEDICATED ISBN SEARCH SECTION (Open Library Live Lookup)
          ========================================================================= */}
-      <section id="isbn-search" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="isbn-search" className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md mb-2">
@@ -414,7 +414,7 @@ export default function Home() {
          ========================================================================= */}
       <section
         id="how-it-works"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+        className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8"
       >
         <div className="bg-gradient-to-br from-[#0F382C] to-[#12362b] text-white rounded-3xl p-8 sm:p-12 lg:p-16 shadow-2xl relative overflow-hidden">
           {/* Decorative background glows */}
@@ -492,7 +492,7 @@ export default function Home() {
       {/* =========================================================================
           5. WHY BOOKLOOP (4 Key Pillars)
          ========================================================================= */}
-      <section id="about" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section id="about" className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center max-w-2xl mx-auto mb-12">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md mb-2">
             <Award className="w-3.5 h-3.5 text-amber-700" />
@@ -549,7 +549,7 @@ export default function Home() {
       {/* =========================================================================
           6. CAMPUS STUDENT REVIEWS / TESTIMONIALS
          ========================================================================= */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#FAF8F4] rounded-3xl p-8 sm:p-12 border border-stone-200/80 shadow-sm">
           <div className="text-center max-w-xl mx-auto mb-10">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md">
@@ -647,7 +647,7 @@ export default function Home() {
       {/* =========================================================================
           8. BOTTOM CTA BANNER
          ========================================================================= */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-[#0F382C] rounded-3xl p-8 sm:p-12 text-center text-white shadow-xl relative overflow-hidden">
           <div className="max-w-2xl mx-auto space-y-4">
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
