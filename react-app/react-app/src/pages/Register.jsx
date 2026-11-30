@@ -72,12 +72,12 @@ export default function Register() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!validate()) return;
 
-    const res = register({
+    const res = await register({
       name: formData.name,
       email: formData.email,
       password: formData.password,
@@ -88,10 +88,10 @@ export default function Register() {
       college: [formData.department, formData.semester, formData.university].filter(Boolean).join(', ')
     });
 
-    if (res.success) {
+    if (res && res.success) {
       navigate('/dashboard', { replace: true });
     } else {
-      setFormError(res.error || 'Failed to create account.');
+      setFormError(res?.error || 'Failed to create account.');
     }
   };
 

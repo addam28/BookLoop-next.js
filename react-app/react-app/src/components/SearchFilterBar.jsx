@@ -28,17 +28,30 @@ import { categoriesData } from '../data/booksData';
 function SearchFilterBar({
   searchQuery,
   onSearchChange,
+  setSearchQuery,
   selectedCategory,
   onCategoryChange,
+  setSelectedCategory,
   sortBy,
   onSortChange,
+  setSortBy,
   conditionFilter,
   onConditionChange,
+  setConditionFilter,
   exchangeOnly,
   onExchangeToggle,
+  setExchangeOnly,
   totalResults,
-  onResetFilters
+  onResetFilters,
+  onReset
 }) {
+  const handleSearch = onSearchChange || setSearchQuery || (() => {});
+  const handleCategory = onCategoryChange || setSelectedCategory || (() => {});
+  const handleSort = onSortChange || setSortBy || (() => {});
+  const handleCondition = onConditionChange || setConditionFilter || (() => {});
+  const handleExchange = onExchangeToggle || (setExchangeOnly ? () => setExchangeOnly((prev) => !prev) : (() => {}));
+  const handleReset = onResetFilters || onReset || (() => {});
+
   // useRef hook to demonstrate imperative DOM access
   const searchInputRef = useRef(null);
 
@@ -83,7 +96,7 @@ function SearchFilterBar({
           ref={searchInputRef}
           type="text"
           value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
+          onChange={(e) => handleSearch(e.target.value)}
           placeholder="Search by book title, author, or keywords..."
           className="w-full px-3 py-3.5 text-sm text-slate-800 placeholder-stone-400 focus:outline-hidden bg-transparent"
         />
@@ -93,7 +106,7 @@ function SearchFilterBar({
           {searchQuery ? (
             <button
               onClick={() => {
-                onSearchChange('');
+                handleSearch('');
                 handleFocusClick(); // Re-focus after clearing
               }}
               className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-200 transition-colors"
@@ -124,10 +137,10 @@ function SearchFilterBar({
           </label>
           <select
             value={selectedCategory}
-            onChange={(e) => onCategoryChange(e.target.value)}
+            onChange={(e) => handleCategory(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-[#0F382C] hover:border-stone-300 transition-all cursor-pointer"
           >
-            <option value="All">All Categories (14+)</option>
+            <option value="All">All Categories</option>
             {categoriesData.map((cat) => (
               <option key={cat.id} value={cat.name}>
                 {cat.name}
@@ -143,7 +156,7 @@ function SearchFilterBar({
           </label>
           <select
             value={sortBy}
-            onChange={(e) => onSortChange(e.target.value)}
+            onChange={(e) => handleSort(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-[#0F382C] hover:border-stone-300 transition-all cursor-pointer"
           >
             <option value="featured">Featured / Best Match</option>
@@ -160,7 +173,7 @@ function SearchFilterBar({
           </label>
           <select
             value={conditionFilter}
-            onChange={(e) => onConditionChange(e.target.value)}
+            onChange={(e) => handleCondition(e.target.value)}
             className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-[#0F382C] hover:border-stone-300 transition-all cursor-pointer"
           >
             <option value="All">All Conditions</option>
@@ -174,7 +187,7 @@ function SearchFilterBar({
         <div className="flex items-end gap-2">
           <button
             type="button"
-            onClick={onExchangeToggle}
+            onClick={handleExchange}
             className={`flex-1 py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
               exchangeOnly
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold shadow-xs'
@@ -187,7 +200,7 @@ function SearchFilterBar({
 
           {isFiltered && (
             <button
-              onClick={onResetFilters}
+              onClick={handleReset}
               title="Reset all filters"
               className="py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all flex items-center gap-1 shrink-0"
             >

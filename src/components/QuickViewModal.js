@@ -218,19 +218,19 @@ export default function QuickViewModal() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-full bg-[#0F382C] text-amber-300 font-bold flex items-center justify-center text-xs">
-                      {quickViewBook.seller.name.charAt(0)}
+                      {quickViewBook?.seller?.name ? quickViewBook.seller.name.charAt(0) : "S"}
                     </div>
                     <div>
                       <p className="font-bold text-stone-900 leading-none">
-                        {quickViewBook.seller.name}
+                        {quickViewBook?.seller?.name || "Campus Seller"}
                       </p>
                       <p className="text-[11px] text-stone-500">
-                        {quickViewBook.seller.department}
+                        {quickViewBook?.seller?.department || quickViewBook?.seller?.university || "Campus Department"}
                       </p>
                     </div>
                   </div>
                   <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
-                    ★ {quickViewBook.seller.rating} ({quickViewBook.seller.dealsCompleted} deals)
+                    ★ {quickViewBook?.seller?.rating || "4.8"} ({quickViewBook?.seller?.dealsCompleted || "12"} deals)
                   </span>
                 </div>
 
@@ -239,7 +239,7 @@ export default function QuickViewModal() {
                   <span className="text-[11px]">
                     Campus Meetup:{" "}
                     <strong className="text-stone-800">
-                      {quickViewBook.seller.meetupLocation}
+                      {quickViewBook?.seller?.meetupLocation || "Library Entrance"}
                     </strong>
                   </span>
                 </div>

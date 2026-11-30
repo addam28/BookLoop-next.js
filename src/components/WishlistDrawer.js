@@ -25,9 +25,9 @@ export default function WishlistDrawer() {
 
   if (!isWishlistOpen) return null;
 
-  const wishlistedBooks = featuredBooksData.filter((b) =>
-    wishlist.includes(b.id)
-  );
+  const wishlistedBooks = Array.isArray(wishlist)
+    ? wishlist.map((b) => (typeof b === "object" && b?.title ? b : featuredBooksData.find((fb) => fb.id === (b?._id || b?.id || b)) || b)).filter(Boolean)
+    : [];
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-stone-950/60 backdrop-blur-xs animate-in fade-in duration-200">

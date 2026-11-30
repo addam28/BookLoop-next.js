@@ -22,9 +22,9 @@ import { AuthProvider } from './context/AuthContext';
 export default function App() {
   return (
     <ToastProvider>
-      <CartProvider>
-        <WishlistProvider>
-          <AuthProvider>
+      <AuthProvider>
+        <CartProvider>
+          <WishlistProvider>
             <BrowserRouter>
               <div className="min-h-screen bg-[#FAF8F4] text-slate-800 flex flex-col font-sans selection:bg-emerald-200 selection:text-emerald-950">
                 
@@ -70,9 +70,9 @@ export default function App() {
 
               </div>
             </BrowserRouter>
-          </AuthProvider>
-        </WishlistProvider>
-      </CartProvider>
+          </WishlistProvider>
+        </CartProvider>
+      </AuthProvider>
     </ToastProvider>
   );
 }

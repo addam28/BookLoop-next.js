@@ -88,19 +88,38 @@ export default function SellerDashboardPage() {
 
   // Filter books listed by the current seller
   const sellerBooks = useMemo(() => {
+    if (context?.userListings && Array.isArray(context.userListings) && context.userListings.length > 0) {
+      return context.userListings;
+    }
     const bookList = Array.isArray(books) ? books : [];
-    const sellerName = currentUser?.name || "Aarav Sharma";
-    return bookList.filter(
-      (b) =>
-        b.seller?.name?.toLowerCase() === sellerName.toLowerCase() ||
-        b.seller?.name === "Aarav Sharma"
-    );
-  }, [books, currentUser]);
+    const userId = currentUser?._id || currentUser?.id;
+    const sellerName = currentUser?.name;
+    return bookList.filter((b) => {
+      const bSellerId = b.seller?._id || b.seller?.id || b.seller;
+      if (userId && bSellerId) {
+        return bSellerId === userId;
+      }
+      if (sellerName && b.seller?.name) {
+        return b.seller.name.toLowerCase() === sellerName.toLowerCase();
+      }
+      return false;
+    });
+  }, [books, currentUser, context?.userListings]);
 
   // Statistics calculation for OVERVIEW (Requirement 11)
   const stats = useMemo(() => {
+    if (context?.sellerStats && (context.sellerStats.totalListings > 0 || context.sellerStats.totalEarnings > 0)) {
+      return {
+        totalListed: context.sellerStats.totalListings,
+        totalSold: context.sellerStats.soldListings + context.sellerStats.totalSalesCount,
+        activeOrders: (Array.isArray(contextOrders) ? contextOrders : []).filter(
+          (o) => o.status !== "Delivered" && o.status !== "Completed" && o.status !== "Cancelled"
+        ).length,
+        totalEarnings: context.sellerStats.totalEarnings,
+      };
+    }
     const totalListed = sellerBooks.length;
-    const soldListingsCount = sellerBooks.filter((b) => b.status === "Sold").length;
+    const soldListingsCount = sellerBooks.filter((b) => b.status === "Sold" || b.status === "sold").length;
 
     // Count orders from context
     const allOrders = Array.isArray(contextOrders) && contextOrders.length > 0 ? contextOrders : [];
@@ -113,13 +132,13 @@ export default function SellerDashboardPage() {
     const totalSold = soldListingsCount + completedOrders.length;
 
     const soldBooksEarnings = sellerBooks
-      .filter((b) => b.status === "Sold")
+      .filter((b) => b.status === "Sold" || b.status === "sold")
       .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
     const completedOrdersEarnings = completedOrders.reduce(
-      (sum, o) => sum + (Number(o.price || o.totalPrice) || 0),
+      (sum, o) => sum + (Number(o.price || o.totalPrice || o.amount) || 0),
       0
     );
-    const totalEarnings = 2850 + soldBooksEarnings + completedOrdersEarnings;
+    const totalEarnings = soldBooksEarnings + completedOrdersEarnings;
 
     return {
       totalListed,
@@ -127,7 +146,7 @@ export default function SellerDashboardPage() {
       activeOrders: activeOrdersCount,
       totalEarnings,
     };
-  }, [sellerBooks, contextOrders]);
+  }, [sellerBooks, contextOrders, context?.sellerStats]);
 
   // Add Book Form State (ADD NEW BOOK)
   const [newBookForm, setNewBookForm] = useState({

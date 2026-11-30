@@ -257,11 +257,11 @@ export default function Navbar() {
             <div className="p-3 mb-2 rounded-2xl bg-stone-50 border border-stone-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-[#0F382C] text-amber-300 font-bold text-xs flex items-center justify-center">
-                  {currentUser.name.charAt(0)}
+                  {currentUser?.name ? currentUser.name.charAt(0) : 'U'}
                 </div>
                 <div>
-                  <p className="font-bold text-xs text-slate-800">{currentUser.name}</p>
-                  <p className="text-[10px] text-stone-400">{currentUser.email}</p>
+                  <p className="font-bold text-xs text-slate-800">{currentUser?.name || 'Student'}</p>
+                  <p className="text-[10px] text-stone-400">{currentUser?.email || ''}</p>
                 </div>
               </div>
               <button

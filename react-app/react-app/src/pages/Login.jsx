@@ -72,16 +72,16 @@ export default function Login() {
   };
 
   // Submit Handler
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!validate()) return;
 
-    const res = login(formData.email, formData.password);
-    if (res.success) {
+    const res = await login(formData.email, formData.password);
+    if (res && res.success) {
       navigate(from, { replace: true });
     } else {
-      setFormError(res.error || 'Invalid credentials.');
+      setFormError(res?.error || 'Invalid credentials.');
     }
   };
 

@@ -39,7 +39,7 @@ function RegisterFormContent() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -78,21 +78,20 @@ function RegisterFormContent() {
 
     setLoading(true);
 
-    const result = register({
+    const result = await register({
       name,
       email,
       password,
-      confirmPassword,
-      college,
+      university: college,
       department,
     });
 
     setLoading(false);
 
-    if (result.success) {
+    if (result && result.success) {
       router.push(redirectUrl);
     } else {
-      setError(result.error || "Registration failed. Please check inputs.");
+      setError(result?.message || result?.error || "Registration failed. Please check inputs.");
     }
   };
 

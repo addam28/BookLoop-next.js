@@ -1,6 +1,6 @@
 // src/pages/Sell.jsx
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { 
   PlusCircle, 
   Search, 
@@ -15,6 +15,7 @@ import { categoriesData } from '../data/booksData';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useIsbnLookup } from '../hooks/useIsbnLookup';
+import { booksAPI } from '../api/apiClient';
 
 /**
  * Sell Page Component
@@ -29,6 +30,7 @@ import { useIsbnLookup } from '../hooks/useIsbnLookup';
  * 3. Empty / Success State (autofills controlled inputs with fetched book metadata)
  */
 export default function Sell() {
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const { currentUser } = useAuth();
 
@@ -81,38 +83,37 @@ export default function Sell() {
     setActiveIsbnSearch(sampleIsbn.replace(/[-\s]/g, ''));
   };
 
-  const handleSubmit = (e) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title || !price) {
       showToast('Please fill in at least the Title and Selling Price.', 'error');
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      const saved = localStorage.getItem('bookloop_seller_books');
-      const existing = saved ? JSON.parse(saved) : [];
-      const newBook = {
-        id: `sb-${Date.now()}`,
-        ownerId: currentUser?.id || 'usr-guest',
-        sellerId: currentUser?.id || 'usr-guest',
-        sellerName: currentUser?.name || 'Student Seller',
+      const payload = {
         title: title.trim(),
         author: author.trim() || 'Unknown Author',
+        ISBN: isbnInput.trim() || undefined,
         price: Number(price),
+        originalPrice: originalPrice ? Number(originalPrice) : Math.round(Number(price) * 1.4),
         category,
         condition,
         description: description.trim(),
-        coverImage,
-        status: 'active',
-        dateListed: new Date().toISOString().split('T')[0]
+        image: coverImage,
       };
-      localStorage.setItem('bookloop_seller_books', JSON.stringify([newBook, ...existing]));
-      showToast(`Published "${title.slice(0, 20)}..." to your Dashboard!`, 'success');
-    } catch (err) {
-      console.error(err);
-    }
 
-    setSubmitted(true);
+      await booksAPI.create(payload);
+      showToast(`Published "${title.slice(0, 20)}..." to your Dashboard!`, 'success');
+      setSubmitted(true);
+    } catch (err) {
+      showToast(err.message || 'Failed to publish listing to campus backend', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (

@@ -159,11 +159,11 @@ export default function BookCard({ book }) {
             <div className="flex items-center gap-1.5 truncate">
               <User className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
               <span className="truncate">
-                Seller: <strong className="text-stone-800 font-semibold">{book.seller.name}</strong>
+                Seller: <strong className="text-stone-800 font-semibold">{book?.seller?.name || "Campus Seller"}</strong>
               </span>
             </div>
             <span className="text-[10px] text-stone-400 truncate max-w-[90px]">
-              {book.seller.college.split(" ")[0]}
+              {(book?.seller?.college || book?.seller?.university || book?.seller?.department || "Campus").split(" ")[0]}
             </span>
           </div>
         </div>

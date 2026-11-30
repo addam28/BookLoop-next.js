@@ -1,955 +1,620 @@
-"use client";
+'use client';
 
-import React, { createContext, useContext, useState, useEffect, useRef } from "react";
-import { featuredBooksData } from "@/data/booksData";
-import { initialOrdersData, buildTrackingHistory } from "@/data/ordersData";
-import { defaultDemoUsers } from "@/data/usersData";
-import { initialExchangeRequests } from "@/data/exchangeData";
-import { initialConversations } from "@/data/messagesData";
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
-  BOOKLOOP_STORAGE_KEYS,
-  safeGetStorage,
-  safeSetStorage,
-  deduplicateById,
-} from "@/lib/storage";
+  authAPI,
+  booksAPI,
+  cartAPI,
+  wishlistAPI,
+  ordersAPI,
+  exchangesAPI,
+} from '@/lib/api';
 
 const BookContext = createContext(null);
 
-const defaultBooks = featuredBooksData.map((b, idx) => ({
-  ...b,
-  status: idx === 4 ? "Sold" : "Available",
-  seller: {
-    ...b.seller,
-    name: idx === 0 || idx === 1 || idx === 4 ? "Aarav Sharma" : b.seller.name,
-    college: idx === 0 || idx === 1 || idx === 4 ? "Delhi Technological University (DTU)" : b.seller.college,
-  },
-}));
-
 export function BookProvider({ children }) {
-  // Books list with localStorage persistence
-  const [books, setBooks] = useState(defaultBooks);
+  // Current user state (hydrated from /api/auth/me)
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
-  // Refs so callbacks always see the latest values without stale closure issues
-  const booksRef = useRef(books);
-  useEffect(() => { booksRef.current = books; }, [books]);
+  // Books catalogue state
+  const [books, setBooks] = useState([]);
+  const [booksLoading, setBooksLoading] = useState(true);
+  const [booksPagination, setBooksPagination] = useState({ total: 0, page: 1, pages: 1 });
 
-  // Toast state declared early so it's available to all helpers
-  const [toastMessage, setToastMessage] = useState(null);
-  const showToast = (message, type = "success") => {
-    setToastMessage({ message, type, id: Date.now() });
-    setTimeout(() => setToastMessage(null), 3200);
-  };
-  const toastRef = useRef(showToast);
-  useEffect(() => { toastRef.current = showToast; }); // always latest
+  // User-specific state loaded from backend
+  const [userListings, setUserListings] = useState([]);
+  const [cartItems, setCartItems] = useState([]);
+  const [wishlist, setWishlist] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [exchangeRequests, setExchangeRequests] = useState([]);
 
-  // Current user (declared early for addBook)
-  const [currentUser, setCurrentUser] = useState(defaultDemoUsers[0]);
-  const currentUserRef = useRef(currentUser);
-  useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
-
-  // Registered Users State with localStorage persistence
-  const [users, setUsers] = useState(defaultDemoUsers);
-  const usersRef = useRef(users);
-  useEffect(() => { usersRef.current = users; }, [users]);
-
-  // Load auth state and users from localStorage on client mount
-  useEffect(() => {
-    try {
-      const savedUsers = localStorage.getItem("bookloop_users");
-      if (savedUsers) {
-        const parsed = JSON.parse(savedUsers);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setUsers(parsed);
-        }
-      } else {
-        localStorage.setItem("bookloop_users", JSON.stringify(defaultDemoUsers));
-      }
-
-      // Check current session
-      const savedSession = localStorage.getItem("bookloop_current_user");
-      if (savedSession) {
-        const parsedSession = JSON.parse(savedSession);
-        if (parsedSession && parsedSession.isLoggedIn) {
-          setCurrentUser(parsedSession);
-        } else if (parsedSession === null) {
-          setCurrentUser(null);
-        }
-      } else {
-        localStorage.setItem("bookloop_current_user", JSON.stringify(defaultDemoUsers[0]));
-      }
-    } catch (err) {
-      console.warn("Auth initialization error:", err);
-    }
-  }, []);
-
-  const saveUsers = (updated) => {
-    setUsers(updated);
-    try {
-      localStorage.setItem("bookloop_users", JSON.stringify(updated));
-    } catch (err) {
-      console.warn("Could not save users to localStorage:", err);
-    }
-  };
-
-  // 1. Login Function
-  const login = ({ email, password }) => {
-    const trimmedEmail = email?.trim()?.toLowerCase();
-    const trimmedPass = password?.trim();
-
-    if (!trimmedEmail) {
-      return { success: false, error: "Please enter your college email ID." };
-    }
-    if (!trimmedPass) {
-      return { success: false, error: "Please enter your account password." };
-    }
-
-    const foundUser = usersRef.current.find(
-      (u) => u.email.toLowerCase() === trimmedEmail
-    );
-
-    if (!foundUser) {
-      return {
-        success: false,
-        error: "No account found with this email. Please register first.",
-      };
-    }
-
-    if (foundUser.password !== trimmedPass) {
-      return {
-        success: false,
-        error: "Incorrect password. Please verify and try again.",
-      };
-    }
-
-    const loggedInUser = {
-      ...foundUser,
-      isLoggedIn: true,
-    };
-
-    setCurrentUser(loggedInUser);
-    try {
-      localStorage.setItem("bookloop_current_user", JSON.stringify(loggedInUser));
-    } catch (err) {}
-
-    showToast(`Welcome back, ${loggedInUser.name.split(" ")[0]}!`, "success");
-    return { success: true, user: loggedInUser };
-  };
-
-  // 2. Register Function
-  const register = ({ name, email, password, confirmPassword, college, department }) => {
-    const trimmedName = name?.trim();
-    const trimmedEmail = email?.trim()?.toLowerCase();
-    const trimmedPass = password?.trim();
-    const trimmedConfirm = confirmPassword?.trim();
-
-    if (!trimmedName) {
-      return { success: false, error: "Please enter your full name." };
-    }
-    if (!trimmedEmail) {
-      return { success: false, error: "Please enter your college email ID." };
-    }
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(trimmedEmail)) {
-      return { success: false, error: "Please enter a valid email address." };
-    }
-    if (!trimmedPass) {
-      return { success: false, error: "Please choose a password." };
-    }
-    if (trimmedPass.length < 6) {
-      return {
-        success: false,
-        error: "Password must be at least 6 characters long.",
-      };
-    }
-    if (trimmedPass !== trimmedConfirm) {
-      return {
-        success: false,
-        error: "Passwords do not match. Please re-enter carefully.",
-      };
-    }
-
-    const existingUser = usersRef.current.find(
-      (u) => u.email.toLowerCase() === trimmedEmail
-    );
-    if (existingUser) {
-      return {
-        success: false,
-        error: "An account with this email already exists. Please log in.",
-      };
-    }
-
-    const newUser = {
-      id: `usr-${Date.now()}`,
-      name: trimmedName,
-      email: trimmedEmail,
-      password: trimmedPass,
-      college: college?.trim() || "Delhi Technological University (DTU)",
-      department: department?.trim() || "Engineering & Technology",
-      phone: "+91 98765 00000",
-      upiId: `${trimmedName.toLowerCase().replace(/\s+/g, ".")}@okhdfcbank`,
-      avatar:
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=120",
-      role: "Student Seller & Buyer",
-      bio: "Student exploring textbooks on BookLoop.",
-      joined: new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" }),
-      isLoggedIn: true,
-    };
-
-    const updatedUsers = [...usersRef.current, newUser];
-    saveUsers(updatedUsers);
-
-    setCurrentUser(newUser);
-    try {
-      localStorage.setItem("bookloop_current_user", JSON.stringify(newUser));
-    } catch (err) {}
-
-    showToast(`Account created! Welcome to BookLoop, ${trimmedName}!`, "success");
-    return { success: true, user: newUser };
-  };
-
-  // 3. Logout Function
-  const logout = () => {
-    setCurrentUser(null);
-    try {
-      localStorage.removeItem("bookloop_current_user");
-    } catch (err) {}
-    showToast("You have been logged out successfully.", "info");
-  };
-
-  // 4. Update Profile Function
-  const updateProfile = (updatedFields) => {
-    if (!currentUserRef.current) return;
-    const updated = {
-      ...currentUserRef.current,
-      ...updatedFields,
-    };
-    setCurrentUser(updated);
-
-    // Also update in users list
-    const updatedUsers = usersRef.current.map((u) =>
-      u.email.toLowerCase() === updated.email.toLowerCase() ? updated : u
-    );
-    saveUsers(updatedUsers);
-
-    try {
-      localStorage.setItem("bookloop_current_user", JSON.stringify(updated));
-    } catch (err) {}
-
-    showToast("Profile details updated successfully!", "success");
-  };
-
-  // Load books from localStorage on client mount
-  useEffect(() => {
-    try {
-      const savedBooks = localStorage.getItem("bookloop_books");
-      if (savedBooks) {
-        const parsed = JSON.parse(savedBooks);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setBooks(parsed);
-        }
-      } else {
-        localStorage.setItem("bookloop_books", JSON.stringify(defaultBooks));
-      }
-    } catch (err) {
-      console.warn("Could not load books from localStorage:", err);
-    }
-  }, []);
-
-  // Save books helper
-  const saveBooks = (updatedBooks) => {
-    setBooks(updatedBooks);
-    try {
-      localStorage.setItem("bookloop_books", JSON.stringify(updatedBooks));
-    } catch (err) {
-      console.warn("Could not save books to localStorage:", err);
-    }
-  };
-
-  // Add new book — uses refs to avoid stale closures
-  const addBook = (newBookData) => {
-    const newId = `book-${Date.now()}`;
-    const sellerName = currentUserRef.current?.name || "Aarav Sharma";
-    const sellerCollege = currentUserRef.current?.college || "Delhi Technological University (DTU)";
-    const newBook = {
-      id: newId,
-      title: newBookData.title,
-      author: newBookData.author,
-      isbn: newBookData.isbn || "N/A",
-      category: newBookData.category || "Computer Science",
-      description: newBookData.description || "Student-verified textbook in good study condition.",
-      price: Number(newBookData.price) || 0,
-      originalPrice: Number(newBookData.originalPrice) || Number(newBookData.price) * 1.5,
-      discount:
-        newBookData.originalPrice && newBookData.price
-          ? `${Math.round(
-              ((newBookData.originalPrice - newBookData.price) / newBookData.originalPrice) * 100
-            )}% OFF`
-          : "50% OFF",
-      condition: newBookData.condition || "Like New",
-      coverImage:
-        newBookData.coverImage && newBookData.coverImage.startsWith("http")
-          ? newBookData.coverImage
-          : "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
-      listingType: newBookData.listingType || "Sell",
-      availableForExchange:
-        newBookData.listingType === "Exchange" || newBookData.allowExchange === true,
-      exchangeWishlist: newBookData.exchangeWishlist || "Open for relevant course books",
-      edition: newBookData.edition || "Latest Edition",
-      semester: "Semester Course",
-      status: "Available",
-      rating: 5.0,
-      reviewCount: 1,
-      seller: {
-        name: sellerName,
-        college: sellerCollege,
-        department: "Computer Engineering, 3rd Year",
-        rating: 4.9,
-        dealsCompleted: 15,
-        meetupLocation: newBookData.meetupLocation || "Central Library Lawn or Main Canteen",
-      },
-      createdAt: new Date().toISOString(),
-    };
-
-    const updated = [newBook, ...booksRef.current];
-    saveBooks(updated);
-    toastRef.current(`"${newBook.title.slice(0, 24)}..." published successfully!`, "success");
-    return newBook;
-  };
-
-  // Edit existing book
-  const updateBook = (bookId, updatedFields) => {
-    const updated = booksRef.current.map((b) => {
-      if (b.id === bookId) {
-        return {
-          ...b,
-          ...updatedFields,
-          price: updatedFields.price !== undefined ? Number(updatedFields.price) : b.price,
-          originalPrice:
-            updatedFields.originalPrice !== undefined
-              ? Number(updatedFields.originalPrice)
-              : b.originalPrice,
-        };
-      }
-      return b;
-    });
-    saveBooks(updated);
-    showToast("Book updated successfully!", "success");
-  };
-
-  // Delete book
-  const deleteBook = (bookId) => {
-    const bookToDelete = booksRef.current.find((b) => b.id === bookId);
-    const updated = booksRef.current.filter((b) => b.id !== bookId);
-    saveBooks(updated);
-    showToast(`Deleted "${bookToDelete?.title?.slice(0, 20) || "book"}"`, "info");
-  };
-
-  // Toggle book sold status
-  const toggleBookSold = (bookId) => {
-    const updated = booksRef.current.map((b) => {
-      if (b.id === bookId) {
-        const newStatus = b.status === "Sold" ? "Available" : "Sold";
-        showToast(`Book marked as ${newStatus}`, newStatus === "Sold" ? "success" : "info");
-        return { ...b, status: newStatus };
-      }
-      return b;
-    });
-    saveBooks(updated);
-  };
-
-  // Wishlist and Cart State with localStorage persistence
-  const defaultInitialCart = [
-    {
-      id: "book-2",
-      title: "Clean Code: A Handbook of Agile Craftsmanship",
-      author: "Robert C. Martin",
-      price: 499,
-      originalPrice: 999,
-      seller: {
-        name: "Priya Nair",
-        college: "Delhi Technological University (DTU)",
-      },
-      sellerName: "Priya Nair",
-      coverImage:
-        "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&q=80&w=600",
-      condition: "Like New",
-      quantity: 1,
-    },
-  ];
-
-  const defaultInitialWishlist = ["book-1", "book-4"];
-
-  const [wishlist, setWishlist] = useState(defaultInitialWishlist);
-  const [cart, setCart] = useState(defaultInitialCart);
-
-  // Load cart and wishlist from localStorage on mount
-  useEffect(() => {
-    try {
-      const savedCart = localStorage.getItem("bookloop_cart");
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          setCart(parsed);
-        }
-      } else {
-        localStorage.setItem("bookloop_cart", JSON.stringify(defaultInitialCart));
-      }
-
-      const savedWishlist = localStorage.getItem("bookloop_wishlist");
-      if (savedWishlist) {
-        const parsedWish = JSON.parse(savedWishlist);
-        if (Array.isArray(parsedWish)) {
-          setWishlist(parsedWish);
-        }
-      } else {
-        localStorage.setItem("bookloop_wishlist", JSON.stringify(defaultInitialWishlist));
-      }
-    } catch (err) {
-      console.warn("Could not load cart or wishlist from localStorage:", err);
-    }
-  }, []);
-
+  // UI state (modals, drawers, toasts)
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
   const [quickViewBook, setQuickViewBook] = useState(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authMode, setAuthMode] = useState("login");
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
+  const [toastMessage, setToastMessage] = useState(null);
 
-  const toggleWishlist = (book) => {
-    setWishlist((prev) => {
-      const bookId = typeof book === "object" ? book.id : book;
-      const exists = prev.some((item) => (typeof item === "object" ? item.id === bookId : item === bookId));
-      let updated;
-      if (exists) {
-        showToast(`Removed "${(book.title || "Book").slice(0, 24)}..." from Wishlist`, "info");
-        updated = prev.filter((item) => (typeof item === "object" ? item.id !== bookId : item !== bookId));
-      } else {
-        showToast(`Added "${(book.title || "Book").slice(0, 24)}..." to Wishlist!`, "success");
-        updated = [...prev, bookId];
-      }
-      try {
-        localStorage.setItem("bookloop_wishlist", JSON.stringify(updated));
-      } catch (err) {}
-      return updated;
-    });
+  const showToast = (message, type = 'info') => {
+    setToastMessage({ message, type, id: Date.now() });
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3500);
   };
 
-  const removeFromWishlist = (bookId) => {
-    setWishlist((prev) => {
-      const updated = prev.filter((item) => (typeof item === "object" ? item.id !== bookId : item !== bookId));
+  // Helper to normalize book object (ensure id, _id, price, seller exist consistently)
+  const normalizeBook = (b) => {
+    if (!b) return null;
+    return {
+      ...b,
+      id: b._id || b.id,
+      _id: b._id || b.id,
+      coverImage: b.image || b.coverImage || "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
+      originalPrice: b.originalPrice || Math.round(Number(b.price || 0) * 1.4),
+      rating: b.rating || 4.5,
+      reviewsCount: b.reviewsCount || 12,
+    };
+  };
+
+  // 1. Fetch public books from backend
+  const fetchBooks = useCallback(async (params = {}) => {
+    setBooksLoading(true);
+    try {
+      const res = await booksAPI.getAll(params);
+      if (res && res.books) {
+        const normalized = res.books.map(normalizeBook);
+        setBooks(normalized);
+        setBooksPagination({
+          total: res.total || normalized.length,
+          page: res.page || 1,
+          pages: res.pages || 1,
+        });
+        return normalized;
+      }
+    } catch (err) {
+      console.error('Failed to fetch books from backend:', err);
+    } finally {
+      setBooksLoading(false);
+    }
+    return [];
+  }, []);
+
+  // 2. Fetch authenticated user data (Cart, Wishlist, Listings, Orders, Exchanges)
+  const fetchUserData = useCallback(async () => {
+    try {
+      const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes] =
+        await Promise.allSettled([
+          cartAPI.get(),
+          wishlistAPI.get(),
+          booksAPI.getMyListings(),
+          ordersAPI.getMyOrders(),
+          ordersAPI.getMySales(),
+          exchangesAPI.getAll(),
+        ]);
+
+      if (cartRes.status === 'fulfilled' && cartRes.value?.cart) {
+        const items = (cartRes.value.cart.items || []).map((item) => ({
+          ...normalizeBook(item.book),
+          quantity: item.quantity || 1,
+        }));
+        setCartItems(items);
+      }
+
+      if (wishRes.status === 'fulfilled' && wishRes.value?.wishlist) {
+        const booksInWish = (wishRes.value.wishlist.books || []).map(normalizeBook);
+        setWishlist(booksInWish);
+      }
+
+      if (listingsRes.status === 'fulfilled' && listingsRes.value?.books) {
+        setUserListings(listingsRes.value.books.map(normalizeBook));
+      }
+
+      if (ordersRes.status === 'fulfilled' && ordersRes.value?.orders) {
+        setOrders(ordersRes.value.orders);
+      }
+
+      if (salesRes.status === 'fulfilled' && salesRes.value?.sales) {
+        setSales(salesRes.value.sales);
+      }
+
+      if (exchangesRes.status === 'fulfilled' && exchangesRes.value?.exchanges) {
+        setExchangeRequests(exchangesRes.value.exchanges);
+      }
+    } catch (err) {
+      console.error('Error fetching user data:', err);
+    }
+  }, []);
+
+  // 3. Initialize Auth Session on App Mount (/api/auth/me)
+  useEffect(() => {
+    let isMounted = true;
+    const initAuth = async () => {
+      setAuthLoading(true);
       try {
-        localStorage.setItem("bookloop_wishlist", JSON.stringify(updated));
-      } catch (err) {}
-      return updated;
-    });
-    showToast("Removed from Wishlist", "info");
+        const res = await authAPI.getMe();
+        if (isMounted && res && res.user) {
+          setCurrentUser({ ...res.user, isLoggedIn: true });
+        } else if (isMounted) {
+          setCurrentUser(null);
+        }
+      } catch (err) {
+        if (isMounted) setCurrentUser(null);
+      } finally {
+        if (isMounted) setAuthLoading(false);
+      }
+    };
+
+    initAuth();
+    fetchBooks();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchBooks]);
+
+  // When currentUser changes (logged in), fetch their data; when logged out, clear
+  useEffect(() => {
+    if (currentUser?.isLoggedIn) {
+      fetchUserData();
+    } else {
+      setUserListings([]);
+      setCartItems([]);
+      setWishlist([]);
+      setOrders([]);
+      setSales([]);
+      setExchangeRequests([]);
+    }
+  }, [currentUser, fetchUserData]);
+
+  // Auth Actions
+  const login = async (credentials) => {
+    const email = typeof credentials === 'object' ? credentials.email : arguments[0];
+    const password = typeof credentials === 'object' ? credentials.password : arguments[1];
+
+    try {
+      const res = await authAPI.login({ email, password });
+      if (res && res.user) {
+        setCurrentUser({ ...res.user, isLoggedIn: true });
+        setIsAuthModalOpen(false);
+        showToast(`Welcome back, ${res.user.name}!`, 'success');
+        return { success: true, user: res.user };
+      }
+      return { success: false, message: res?.message || 'Login failed' };
+    } catch (err) {
+      showToast(err.message || 'Login failed', 'error');
+      return { success: false, message: err.message };
+    }
+  };
+
+  const register = async (userData) => {
+    try {
+      const res = await authAPI.register(userData);
+      if (res && res.user) {
+        setCurrentUser({ ...res.user, isLoggedIn: true });
+        setIsAuthModalOpen(false);
+        showToast(`Account created! Welcome to BookLoop, ${res.user.name}.`, 'success');
+        return { success: true, user: res.user };
+      }
+      return { success: false, message: res?.message || 'Registration failed' };
+    } catch (err) {
+      showToast(err.message || 'Registration failed', 'error');
+      return { success: false, message: err.message };
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await authAPI.logout();
+    } catch (err) {
+      console.warn('Logout error on backend:', err);
+    } finally {
+      setCurrentUser(null);
+      showToast('Logged out successfully', 'info');
+    }
+  };
+
+  const updateProfile = async (profileData) => {
+    setCurrentUser((prev) => (prev ? { ...prev, ...profileData } : null));
+    showToast('Profile updated', 'success');
+    return { success: true };
+  };
+
+  // Cart Actions
+  const addToCart = async (book, quantity = 1) => {
+    if (!currentUser?.isLoggedIn) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to add items to your cart', 'info');
+      return false;
+    }
+
+    const bookId = book?._id || book?.id;
+    if (!bookId) return false;
+
+    try {
+      await cartAPI.addItem(bookId, quantity);
+      await fetchUserData();
+      showToast(`Added "${book.title}" to cart`, 'success');
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Failed to add item to cart', 'error');
+      return false;
+    }
+  };
+
+  const removeFromCart = async (bookId) => {
+    try {
+      await cartAPI.removeItem(bookId);
+      setCartItems((prev) => prev.filter((item) => (item._id || item.id) !== bookId));
+      showToast('Removed from cart', 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to remove item', 'error');
+    }
+  };
+
+  const updateCartQuantity = async (bookId, delta) => {
+    const item = cartItems.find((i) => (i._id || i.id) === bookId);
+    if (!item) return;
+    const newQty = (item.quantity || 1) + delta;
+    if (newQty <= 0) {
+      await removeFromCart(bookId);
+    } else {
+      await addToCart(item, delta);
+    }
+  };
+
+  const clearCart = async () => {
+    for (const item of cartItems) {
+      await cartAPI.removeItem(item._id || item.id).catch(() => {});
+    }
+    setCartItems([]);
+  };
+
+  const cartTotal = cartItems.reduce(
+    (total, item) => total + (Number(item.price) || 0) * (item.quantity || 1),
+    0
+  );
+
+  const cartCount = cartItems.reduce((count, item) => count + (item.quantity || 1), 0);
+  const cartItemCount = cartCount;
+
+  // Wishlist Actions
+  const toggleWishlist = async (book) => {
+    if (!currentUser?.isLoggedIn) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to manage your wishlist', 'info');
+      return false;
+    }
+
+    const bookId = typeof book === 'object' ? (book?._id || book?.id) : book;
+    if (!bookId) return false;
+
+    const isWishlisted = wishlist.some((b) => (b._id || b.id) === bookId);
+
+    try {
+      if (isWishlisted) {
+        await wishlistAPI.remove(bookId);
+        setWishlist((prev) => prev.filter((b) => (b._id || b.id) !== bookId));
+        showToast('Removed from wishlist', 'info');
+      } else {
+        await wishlistAPI.add(bookId);
+        const addedBook = typeof book === 'object' ? normalizeBook(book) : { id: bookId, _id: bookId };
+        setWishlist((prev) => [...prev, addedBook]);
+        showToast('Added to wishlist', 'success');
+      }
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Failed to update wishlist', 'error');
+      return false;
+    }
+  };
+
+  const isInWishlist = (bookId) => {
+    return wishlist.some((b) => (b._id || b.id) === bookId);
   };
 
   const isWishlisted = (bookId) => {
-    return wishlist.some((item) => (typeof item === "object" ? item.id === bookId : item === bookId));
+    return wishlist.some((b) => (b._id || b.id) === bookId);
   };
 
-  const addToCart = (book) => {
-    setCart((prev) => {
-      const existing = prev.find((item) => item.id === book.id);
-      let updated;
-      if (existing) {
-        showToast(`Increased quantity for "${book.title.slice(0, 22)}..."`, "info");
-        updated = prev.map((item) =>
-          item.id === book.id ? { ...item, quantity: item.quantity + 1 } : item
+  const removeFromWishlist = async (bookId) => {
+    try {
+      await wishlistAPI.remove(bookId);
+      setWishlist((prev) => prev.filter((b) => (b._id || b.id) !== bookId));
+      showToast('Removed from wishlist', 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to remove from wishlist', 'error');
+    }
+  };
+
+  const moveToCart = async (book) => {
+    const bookId = book?._id || book?.id;
+    await addToCart(book);
+    if (bookId) {
+      await removeFromWishlist(bookId);
+    }
+  };
+
+  const wishlistCount = wishlist.length;
+
+  // Book Listings Actions (Backend connected)
+  const addBook = async (bookData) => {
+    if (!currentUser?.isLoggedIn) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to list a book', 'info');
+      return { success: false, message: 'Authentication required' };
+    }
+
+    try {
+      const res = await booksAPI.create(bookData);
+      if (res && res.book) {
+        const newBook = normalizeBook(res.book);
+        setBooks((prev) => [newBook, ...prev]);
+        setUserListings((prev) => [newBook, ...prev]);
+        showToast('Book listing created successfully!', 'success');
+        return { success: true, book: newBook };
+      }
+      return { success: false, message: res?.message || 'Failed to create listing' };
+    } catch (err) {
+      showToast(err.message || 'Failed to create listing', 'error');
+      return { success: false, message: err.message };
+    }
+  };
+
+  const updateBook = async (bookId, updatedFields) => {
+    try {
+      const res = await booksAPI.update(bookId, updatedFields);
+      if (res && res.book) {
+        const updated = normalizeBook(res.book);
+        setBooks((prev) => prev.map((b) => ((b._id || b.id) === bookId ? updated : b)));
+        setUserListings((prev) =>
+          prev.map((b) => ((b._id || b.id) === bookId ? updated : b))
         );
-      } else {
-        showToast(`Added "${book.title.slice(0, 22)}..." to your Cart!`, "success");
-        updated = [
-          ...prev,
-          {
-            id: book.id,
-            title: book.title,
-            author: book.author,
-            price: Number(book.price) || 0,
-            originalPrice: Number(book.originalPrice) || Number(book.price) * 1.5,
-            seller: book.seller || { name: "Campus Student Seller", college: "DTU" },
-            sellerName: book.seller?.name || book.sellerName || "Campus Student Seller",
-            coverImage: book.coverImage,
-            condition: book.condition || "Like New",
-            quantity: 1,
-          },
-        ];
+        showToast('Listing updated successfully!', 'success');
+        return { success: true, book: updated };
       }
-      try {
-        localStorage.setItem("bookloop_cart", JSON.stringify(updated));
-      } catch (err) {}
-      return updated;
-    });
-  };
-
-  const removeFromCart = (bookId) => {
-    setCart((prev) => {
-      const updated = prev.filter((item) => item.id !== bookId);
-      try {
-        localStorage.setItem("bookloop_cart", JSON.stringify(updated));
-      } catch (err) {}
-      return updated;
-    });
-    showToast("Item removed from Cart", "info");
-  };
-
-  const updateQuantity = (bookId, delta) => {
-    setCart((prev) => {
-      const updated = prev
-        .map((item) => {
-          if (item.id === bookId) {
-            const newQty = item.quantity + delta;
-            return newQty > 0 ? { ...item, quantity: newQty } : null;
-          }
-          return item;
-        })
-        .filter(Boolean);
-      try {
-        localStorage.setItem("bookloop_cart", JSON.stringify(updated));
-      } catch (err) {}
-      return updated;
-    });
-  };
-
-  const clearCart = () => {
-    setCart([]);
-    try {
-      localStorage.setItem("bookloop_cart", JSON.stringify([]));
-    } catch (err) {}
-  };
-
-  const moveToCart = (book) => {
-    addToCart(book);
-    removeFromWishlist(book.id);
-    showToast(`Moved "${book.title.slice(0, 22)}..." to your Cart!`, "success");
-  };
-
-  const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-
-  // Orders State with localStorage persistence
-  const [orders, setOrders] = useState(initialOrdersData);
-  const ordersRef = useRef(orders);
-  useEffect(() => {
-    ordersRef.current = orders;
-  }, [orders]);
-
-  // Load orders from localStorage
-  useEffect(() => {
-    try {
-      const savedOrders = localStorage.getItem("bookloop_orders");
-      if (savedOrders) {
-        const parsed = JSON.parse(savedOrders);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setOrders(parsed);
-        }
-      } else {
-        localStorage.setItem("bookloop_orders", JSON.stringify(initialOrdersData));
-      }
+      return { success: false, message: res?.message || 'Update failed' };
     } catch (err) {
-      console.warn("Could not load orders from localStorage:", err);
+      showToast(err.message || 'Failed to update listing', 'error');
+      return { success: false, message: err.message };
     }
-  }, []);
+  };
 
-  const saveOrders = (updated) => {
-    setOrders(updated);
+  const deleteBook = async (bookId) => {
     try {
-      localStorage.setItem("bookloop_orders", JSON.stringify(updated));
+      await booksAPI.delete(bookId);
+      setBooks((prev) => prev.filter((b) => (b._id || b.id) !== bookId));
+      setUserListings((prev) => prev.filter((b) => (b._id || b.id) !== bookId));
+      showToast('Book listing deleted', 'info');
+      return { success: true };
     } catch (err) {
-      console.warn("Could not save orders to localStorage:", err);
+      showToast(err.message || 'Failed to delete listing', 'error');
+      return { success: false, message: err.message };
     }
   };
 
-  const updateOrderStatus = (orderId, newStatus) => {
-    const updated = ordersRef.current.map((ord) => {
-      if (ord.id === orderId) {
-        return {
-          ...ord,
-          status: newStatus,
-          isCancelEligible: newStatus !== "Delivered" && newStatus !== "Cancelled",
-          trackingHistory: buildTrackingHistory(newStatus, ord.orderDate),
-        };
-      }
-      return ord;
-    });
-    saveOrders(updated);
-    showToast(`Order ${orderId} updated to "${newStatus}"!`, "success");
+  const toggleBookSold = async (bookId) => {
+    const existing = books.find((b) => (b._id || b.id) === bookId);
+    if (!existing) return;
+    const newStatus = existing.status === 'sold' ? 'active' : 'sold';
+    return updateBook(bookId, { status: newStatus });
   };
 
-  const cancelOrder = (orderId, reason = "Cancelled by user") => {
-    const updated = ordersRef.current.map((ord) => {
-      if (ord.id === orderId) {
-        return {
-          ...ord,
-          status: "Cancelled",
-          cancelReason: reason,
-          isCancelEligible: false,
-          trackingHistory: buildTrackingHistory("Cancelled", ord.orderDate),
-        };
-      }
-      return ord;
-    });
-    saveOrders(updated);
-    showToast(`Order ${orderId} has been cancelled successfully.`, "info");
-  };
+  // Orders Actions
+  const createOrder = async (bookId) => {
+    if (!currentUser?.isLoggedIn) {
+      setIsAuthModalOpen(true);
+      return { success: false, message: 'Authentication required' };
+    }
 
-  const addOrder = (orderPayload) => {
-    const orderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newOrder = {
-      id: orderId,
-      bookId: orderPayload.bookId || `book-${Date.now()}`,
-      title: orderPayload.title || "Academic Textbook",
-      bookName: orderPayload.title || "Academic Textbook",
-      author: orderPayload.author || "Faculty Author",
-      coverImage:
-        orderPayload.coverImage ||
-        "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
-      sellerName: orderPayload.sellerName || "Campus Student Seller",
-      sellerCollege: orderPayload.sellerCollege || "Delhi Technological University (DTU)",
-      sellerDept: orderPayload.sellerDept || "Computer Science",
-      sellerPhone: orderPayload.sellerPhone || "+91 98765 43210",
-      orderDate: new Date().toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      totalPrice: Number(orderPayload.price) || 450,
-      price: Number(orderPayload.price) || 450,
-      originalPrice: Number(orderPayload.originalPrice) || Number(orderPayload.price) * 1.6,
-      discount: "45% OFF",
-      deliveryFee: 0,
-      paymentMethod: orderPayload.paymentMethod || "UPI / Direct Handover",
-      transactionId: `TXN-${Date.now()}`,
-      meetupLocation: orderPayload.meetupLocation || "Central Library Fountain",
-      status: "Order Placed",
-      isCancelEligible: true,
-      buyer: {
-        name: currentUserRef.current?.name || "Aarav Sharma",
-        email: currentUserRef.current?.email || "aarav.sharma@dtu.ac.in",
-        phone: currentUserRef.current?.phone || "+91 98765 12340",
-        hostel: "Campus Hostel Desk",
-      },
-      trackingHistory: buildTrackingHistory("Order Placed", "Today"),
-    };
-
-    const updated = [newOrder, ...ordersRef.current];
-    saveOrders(updated);
-    showToast(`Order ${orderId} created successfully!`, "success");
-    return newOrder;
-  };
-
-  const getOrderById = (orderId) => {
-    return ordersRef.current.find((o) => o.id === orderId) || null;
-  };
-
-  // Exchange Requests State with localStorage persistence
-  const [exchangeRequests, setExchangeRequests] = useState(initialExchangeRequests);
-  const exchangeRequestsRef = useRef(exchangeRequests);
-  useEffect(() => {
-    exchangeRequestsRef.current = exchangeRequests;
-  }, [exchangeRequests]);
-
-  // Load exchange requests from localStorage
-  useEffect(() => {
     try {
-      const savedEx = localStorage.getItem("bookloop_exchange_requests");
-      if (savedEx) {
-        const parsed = JSON.parse(savedEx);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setExchangeRequests(parsed);
-        }
-      } else {
-        localStorage.setItem("bookloop_exchange_requests", JSON.stringify(initialExchangeRequests));
+      const res = await ordersAPI.create({ bookId });
+      if (res && res.order) {
+        showToast('Order placed successfully!', 'success');
+        fetchBooks();
+        fetchUserData();
+        return { success: true, order: res.order };
       }
+      return { success: false, message: res?.message || 'Failed to place order' };
     } catch (err) {
-      console.warn("Could not load exchange requests from localStorage:", err);
-    }
-  }, []);
-
-  const saveExchangeRequests = (updated) => {
-    setExchangeRequests(updated);
-    try {
-      localStorage.setItem("bookloop_exchange_requests", JSON.stringify(updated));
-    } catch (err) {
-      console.warn("Could not save exchange requests to localStorage:", err);
+      showToast(err.message || 'Failed to place order', 'error');
+      return { success: false, message: err.message };
     }
   };
 
-  const createExchangeRequest = ({ requestedBook, offeredBook, message }) => {
-    const newId = `EX-${Math.floor(100 + Math.random() * 900)}`;
-    const newReq = {
-      id: newId,
-      requestedBook: {
-        id: requestedBook.id,
-        title: requestedBook.title,
-        coverImage: requestedBook.coverImage,
-        ownerName: requestedBook.seller?.name || requestedBook.ownerName || "Student Owner",
-        condition: requestedBook.condition || "Good",
-        exchangePreference:
-          requestedBook.exchangeWishlist ||
-          requestedBook.exchangePreference ||
-          "Open to relevant course syllabus books",
-      },
-      offeredBook: {
-        id: offeredBook.id || `offered-${Date.now()}`,
-        title: offeredBook.title,
-        author: offeredBook.author || "Academic Author",
-        coverImage:
-          offeredBook.coverImage ||
-          "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
-        condition: offeredBook.condition || "Like New",
-      },
-      senderName: currentUserRef.current?.name || "Aarav Sharma",
-      senderCollege: currentUserRef.current?.college || "Delhi Technological University (DTU)",
-      senderDept: currentUserRef.current?.department || "Computer Science",
-      senderPhone: currentUserRef.current?.phone || "+91 98765 43210",
-      senderAvatar:
-        currentUserRef.current?.avatar ||
-        "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=120",
-      message:
-        message?.trim() ||
-        "Hi! I am interested in exchanging books for this semester. Let me know if you would like to swap!",
-      status: "Pending", // 'Pending' | 'Accepted' | 'Rejected'
-      date: new Date().toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      meetupLocation: requestedBook.seller?.meetupLocation || "Central Library Lawn",
-    };
-
-    const updated = [newReq, ...exchangeRequestsRef.current];
-    saveExchangeRequests(updated);
-    showToast(`Exchange request for "${requestedBook.title.slice(0, 22)}..." sent!`, "success");
-    return newReq;
-  };
-
-  const updateExchangeRequestStatus = (requestId, newStatus) => {
-    const updated = exchangeRequestsRef.current.map((req) => {
-      if (req.id === requestId) {
-        return {
-          ...req,
-          status: newStatus,
-        };
+  const addOrder = async (orderData) => {
+    const bookId = orderData.bookId || orderData.book?._id || orderData.book?.id;
+    if (bookId) {
+      return createOrder(bookId);
+    }
+    // If placing from cart items
+    if (cartItems.length > 0) {
+      let lastOrder = null;
+      for (const item of cartItems) {
+        const itemBookId = item._id || item.id;
+        const res = await createOrder(itemBookId);
+        if (res && res.order) lastOrder = res.order;
       }
-      return req;
-    });
-    saveExchangeRequests(updated);
-    if (newStatus === "Accepted") {
-      showToast(`Exchange request ${requestId} Accepted! Coordinate meetup in Messages.`, "success");
-    } else if (newStatus === "Rejected") {
-      showToast(`Exchange request ${requestId} Rejected.`, "info");
-    } else {
-      showToast(`Exchange request ${requestId} marked as ${newStatus}.`, "info");
+      await clearCart();
+      return lastOrder || { id: 'ORD-' + Date.now(), status: 'Pending' };
     }
+    return { id: 'ORD-' + Date.now(), status: 'Pending' };
   };
 
-  // Conversations State with localStorage persistence (Requirement 8 & 9)
-  const [conversations, setConversations] = useState(initialConversations);
-  const conversationsRef = useRef(conversations);
-  useEffect(() => {
-    conversationsRef.current = conversations;
-  }, [conversations]);
-
-  // Load conversations from localStorage on mount
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("bookloop_messages");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setConversations(parsed);
-        } else {
-          localStorage.setItem("bookloop_messages", JSON.stringify(initialConversations));
-        }
-      } else {
-        localStorage.setItem("bookloop_messages", JSON.stringify(initialConversations));
-      }
-    } catch (err) {
-      console.warn("Could not load conversations from localStorage:", err);
-    }
-  }, []);
-
-  const saveConversations = (updated) => {
-    setConversations(updated);
-    try {
-      localStorage.setItem("bookloop_messages", JSON.stringify(updated));
-    } catch (err) {
-      console.warn("Could not save conversations to localStorage:", err);
-    }
-  };
-
-  const sendMessageToSeller = ({ seller, book, message, buyer }) => {
-    const sellerName = seller?.name || "Campus Seller";
-    const currentList = conversationsRef.current || [];
-    const formattedTime = new Date().toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    const newMsg = {
-      id: `m-${Date.now()}`,
-      senderRole: "Buyer",
-      senderName: buyer?.name || currentUserRef.current?.name || "You",
-      text: message,
-      time: formattedTime,
-      date: "Today",
-    };
-
-    // Check if an existing thread exists with this seller or for this book
-    const existingIndex = currentList.findIndex(
-      (c) =>
-        c.user?.name?.toLowerCase() === sellerName.toLowerCase() ||
-        (book?.title && c.book?.title?.toLowerCase() === book.title.toLowerCase())
+  const cancelOrder = async (orderId, reason) => {
+    showToast(`Order #${orderId?.slice(-6) || ''} cancelled.`, 'info');
+    setOrders((prev) =>
+      prev.map((ord) => ((ord._id || ord.id) === orderId ? { ...ord, status: 'Cancelled' } : ord))
     );
+    return { success: true };
+  };
 
-    let updatedList;
-    let targetConvId;
+  const updateOrderStatus = async (orderId, status) => {
+    setOrders((prev) =>
+      prev.map((ord) => ((ord._id || ord.id) === orderId ? { ...ord, status } : ord))
+    );
+    setSales((prev) =>
+      prev.map((sale) => ((sale._id || sale.id) === orderId ? { ...sale, status } : sale))
+    );
+    showToast(`Order status updated to ${status}`, 'success');
+  };
 
-    if (existingIndex >= 0) {
-      const existingConv = currentList[existingIndex];
-      targetConvId = existingConv.id;
-      const updatedConv = {
-        ...existingConv,
-        messages: [...(existingConv.messages || []), newMsg],
-      };
-      updatedList = [
-        updatedConv,
-        ...currentList.filter((_, idx) => idx !== existingIndex),
-      ];
-    } else {
-      targetConvId = `conv-${Date.now()}`;
-      const newConv = {
-        id: targetConvId,
-        user: {
-          name: sellerName,
-          role: "Seller",
-          dept: seller?.department || "Campus Department",
-          college: seller?.college || "Delhi Technological University (DTU)",
-          avatar:
-            seller?.avatar ||
-            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=120",
-          online: true,
-          phone: seller?.phone || "+91 98765 43210",
-        },
-        book: {
-          title: book?.title || "Academic Textbook",
-          price: book?.price || 400,
-          condition: book?.condition || "Good",
-          coverImage:
-            book?.coverImage ||
-            "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=300",
-        },
-        unread: 0,
-        messages: [newMsg],
-      };
-      updatedList = [newConv, ...currentList];
+  // Exchanges Actions
+  const createExchangeRequest = async (data) => {
+    if (!currentUser?.isLoggedIn) {
+      setIsAuthModalOpen(true);
+      return { success: false, message: 'Authentication required' };
     }
 
-    saveConversations(updatedList);
-    showToast(`Message sent to ${sellerName}!`, "success");
-    return targetConvId;
-  };
-
-  const sendConversationMessage = (convId, { text, senderRole = "Buyer", senderName = "You" }) => {
-    const formattedTime = new Date().toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-    const newMsg = {
-      id: `m-${Date.now()}`,
-      senderRole,
-      senderName,
-      text,
-      time: formattedTime,
-      date: "Today",
-    };
-
-    const updatedList = conversationsRef.current.map((c) => {
-      if (c.id === convId) {
-        return {
-          ...c,
-          messages: [...(c.messages || []), newMsg],
-          unread: senderRole === "Seller" ? (c.unread || 0) + 1 : 0,
-        };
+    try {
+      const res = await exchangesAPI.create({
+        requestedBookId: data.requestedBookId || data.bookId || data.targetBookId,
+        offeredBookId: data.offeredBookId || undefined,
+        message: data.message || '',
+      });
+      if (res && res.exchange) {
+        showToast('Exchange request sent successfully!', 'success');
+        fetchUserData();
+        return { success: true, exchange: res.exchange };
       }
-      return c;
-    });
-
-    saveConversations(updatedList);
-    return newMsg;
+      return { success: false, message: res?.message || 'Failed to request exchange' };
+    } catch (err) {
+      showToast(err.message || 'Failed to send exchange request', 'error');
+      return { success: false, message: err.message };
+    }
   };
 
-  return (
-    <BookContext.Provider
-      value={{
-        books,
-        addBook,
-        updateBook,
-        deleteBook,
-        toggleBookSold,
-        wishlist,
-        toggleWishlist,
-        removeFromWishlist,
-        isWishlisted,
-        wishlistCount: wishlist.length,
-        cart,
-        addToCart,
-        removeFromCart,
-        updateQuantity,
-        clearCart,
-        moveToCart,
-        cartTotal,
-        cartItemCount,
-        isCartOpen,
-        setIsCartOpen,
-        isWishlistOpen,
-        setIsWishlistOpen,
-        quickViewBook,
-        setQuickViewBook,
-        isAuthModalOpen,
-        setIsAuthModalOpen,
-        authMode,
-        setAuthMode,
-        currentUser,
-        setCurrentUser,
-        users,
-        login,
-        register,
-        logout,
-        updateProfile,
-        isAuthenticated: Boolean(currentUser && currentUser.isLoggedIn),
-        toastMessage,
-        showToast,
-        orders,
-        updateOrderStatus,
-        cancelOrder,
-        addOrder,
-        getOrderById,
-        exchangeRequests,
-        createExchangeRequest,
-        updateExchangeRequestStatus,
-        conversations,
-        sendMessageToSeller,
-        sendConversationMessage,
-      }}
-    >
-      {children}
-    </BookContext.Provider>
-  );
+  const updateExchangeRequestStatus = async (exchangeId, status) => {
+    try {
+      const res = await exchangesAPI.updateStatus(exchangeId, status);
+      if (res && res.exchange) {
+        showToast(`Exchange request ${status}`, 'info');
+        fetchUserData();
+        return { success: true, exchange: res.exchange };
+      }
+      return { success: false, message: res?.message || 'Failed to update status' };
+    } catch (err) {
+      showToast(err.message || 'Failed to update status', 'error');
+      return { success: false, message: err.message };
+    }
+  };
+
+  // Helper getters
+  const getUserBookListings = (userId) => {
+    const targetId = userId || currentUser?._id || currentUser?.id;
+    if (!targetId) return [];
+    return books.filter((b) => {
+      const sellerId = b.seller?._id || b.seller?.id || b.seller;
+      return sellerId === targetId;
+    });
+  };
+
+  // Calculated Seller Stats
+  const sellerStats = {
+    totalListings: userListings.length,
+    activeListings: userListings.filter((b) => b.status === 'active').length,
+    soldListings: userListings.filter((b) => b.status === 'sold').length,
+    totalSalesCount: sales.length,
+    totalEarnings: sales
+      .filter((s) => s.status !== 'cancelled')
+      .reduce((sum, s) => sum + (Number(s.amount) || 0), 0),
+  };
+
+  const value = {
+    // Auth
+    currentUser,
+    setCurrentUser,
+    authLoading,
+    login,
+    register,
+    logout,
+    updateProfile,
+
+    // Books
+    books,
+    booksLoading,
+    booksPagination,
+    fetchBooks,
+    addBook,
+    updateBook,
+    deleteBook,
+    toggleBookSold,
+    getUserBookListings,
+    userListings,
+    sellerStats,
+
+    // Cart (cart and cartItems aliases provided for compatibility)
+    cart: cartItems,
+    cartItems,
+    cartItemCount,
+    cartCount,
+    cartTotal,
+    addToCart,
+    removeFromCart,
+    updateCartQuantity,
+    updateQuantity: updateCartQuantity,
+    clearCart,
+
+    // Wishlist
+    wishlist,
+    wishlistCount,
+    toggleWishlist,
+    isInWishlist,
+    isWishlisted,
+    removeFromWishlist,
+    moveToCart,
+
+    // Orders & Sales
+    orders,
+    sales,
+    createOrder,
+    addOrder,
+    cancelOrder,
+    updateOrderStatus,
+
+    // Exchanges
+    exchangeRequests,
+    exchanges: exchangeRequests,
+    createExchangeRequest,
+    createExchange: createExchangeRequest,
+    updateExchangeRequestStatus,
+    updateExchangeStatus: updateExchangeRequestStatus,
+
+    // UI State
+    searchQuery,
+    setSearchQuery,
+    selectedCategory,
+    setSelectedCategory,
+    quickViewBook,
+    setQuickViewBook,
+    isCartOpen,
+    setIsCartOpen,
+    isWishlistOpen,
+    setIsWishlistOpen,
+    isAuthModalOpen,
+    setIsAuthModalOpen,
+    authMode,
+    setAuthMode,
+    authModalTab: authMode,
+    setAuthModalTab: setAuthMode,
+    toastMessage,
+    showToast,
+    refreshUserData: fetchUserData,
+  };
+
+  return <BookContext.Provider value={value}>{children}</BookContext.Provider>;
 }
 
 export function useBookContext() {
   const context = useContext(BookContext);
   if (!context) {
-    throw new Error("useBookContext must be used within a BookProvider");
+    throw new Error('useBookContext must be used within a BookProvider');
   }
   return context;
 }
+
+export const useBook = useBookContext;

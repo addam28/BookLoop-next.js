@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { categoriesData } from '../data/booksData';
+import { booksAPI } from '../api/apiClient';
 import { 
   BookMarked, 
   PlusCircle, 
@@ -22,7 +23,8 @@ import {
   ShoppingBag,
   TrendingUp,
   RotateCcw,
-  BookOpen
+  BookOpen,
+  Loader2
 } from 'lucide-react';
 
 const SELLER_STORAGE_KEY = 'bookloop_seller_books';
@@ -106,34 +108,50 @@ export default function Dashboard() {
   const { showToast } = useToast();
   const { currentUser } = useAuth();
 
-  // 1. Custom Hook: useLocalStorage for persistent seller catalog state
-  const [allListings, setAllListings] = useLocalStorage(SELLER_STORAGE_KEY, () => {
-    // Migrate legacy listings if missing ownerId
-    try {
-      const saved = localStorage.getItem(SELLER_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.map((item) => ({
-            ...item,
-            ownerId: item.ownerId || item.sellerId || 'usr-1',
-            sellerId: item.sellerId || item.ownerId || 'usr-1'
-          }));
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return initialSellerListings;
-  });
+  const [backendListings, setBackendListings] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  // User-specific listings: Filter by the currently logged-in user's unique ID
-  const userListings = useMemo(() => {
-    if (!currentUser?.id) return [];
-    return allListings.filter(
-      (b) => (b.ownerId === currentUser.id || b.sellerId === currentUser.id)
-    );
-  }, [allListings, currentUser?.id]);
+  // Normalize backend book
+  const normalizeBook = (b) => {
+    if (!b) return null;
+    return {
+      ...b,
+      id: b._id || b.id,
+      _id: b._id || b.id,
+      coverImage:
+        b.image ||
+        b.coverImage ||
+        PRESET_COVERS[0].url,
+      price: Number(b.price || 0),
+      soldPrice: Number(b.price || 0),
+      dateListed: b.createdAt ? new Date(b.createdAt).toISOString().split('T')[0] : '2026-02-15',
+    };
+  };
+
+  // Fetch real user listings from GET /api/books/my-listings
+  const fetchMyListings = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await booksAPI.getMyListings();
+      const rawListings = res?.data || res?.books || [];
+      if (Array.isArray(rawListings)) {
+        setBackendListings(rawListings.map(normalizeBook));
+      } else {
+        setBackendListings([]);
+      }
+    } catch (err) {
+      console.warn('Could not fetch user listings from backend:', err);
+      setBackendListings([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchMyListings();
+  }, [fetchMyListings]);
+
+  const userListings = backendListings;
 
   // 2. Compute dynamic initials and profile subtitles
   const userInitials = useMemo(() => {
@@ -273,7 +291,7 @@ export default function Dashboard() {
   };
 
   // Submit Handler (Create or Update)
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!validateForm()) {
@@ -281,89 +299,73 @@ export default function Dashboard() {
       return;
     }
 
-    if (editingBookId) {
-      // UPDATE operation: safely verify ownership
-      setAllListings((prev) =>
-        prev.map((book) => {
-          if (book.id === editingBookId && (book.ownerId === currentUser?.id || book.sellerId === currentUser?.id)) {
-            return {
-              ...book,
-              title: formData.title.trim(),
-              author: formData.author.trim(),
-              price: Number(formData.price),
-              category: formData.category,
-              condition: formData.condition,
-              description: formData.description.trim(),
-              coverImage: formData.coverImage.trim()
-            };
-          }
-          return book;
-        })
-      );
-      showToast(`Updated "${formData.title.slice(0, 20)}..." successfully!`, 'success');
-    } else {
-      // CREATE operation: associate with current user's unique ID
-      const newBook = {
-        id: `sb-${Date.now()}`,
-        ownerId: currentUser?.id || 'usr-guest',
-        sellerId: currentUser?.id || 'usr-guest',
-        sellerName: currentUser?.name || 'Student Seller',
-        title: formData.title.trim(),
-        author: formData.author.trim(),
-        price: Number(formData.price),
-        category: formData.category,
-        condition: formData.condition,
-        description: formData.description.trim(),
-        coverImage: formData.coverImage.trim(),
-        status: 'active',
-        dateListed: new Date().toISOString().split('T')[0]
-      };
-      setAllListings((prev) => [newBook, ...prev]);
-      showToast(`Added "${formData.title.slice(0, 20)}..." to your listings!`, 'success');
+    try {
+      if (editingBookId) {
+        // UPDATE operation via backend PUT /api/books/:id
+        await booksAPI.update(editingBookId, {
+          title: formData.title.trim(),
+          author: formData.author.trim(),
+          price: Number(formData.price),
+          category: formData.category,
+          condition: formData.condition,
+          description: formData.description.trim(),
+          image: formData.coverImage.trim(),
+        });
+        showToast(`Updated "${formData.title.slice(0, 20)}..." successfully!`, 'success');
+      } else {
+        // CREATE operation via backend POST /api/books
+        await booksAPI.create({
+          title: formData.title.trim(),
+          author: formData.author.trim(),
+          price: Number(formData.price),
+          category: formData.category,
+          condition: formData.condition,
+          description: formData.description.trim(),
+          image: formData.coverImage.trim(),
+        });
+        showToast(`Added "${formData.title.slice(0, 20)}..." to your listings!`, 'success');
+      }
+      await fetchMyListings();
+      setIsFormOpen(false);
+      resetForm();
+    } catch (err) {
+      showToast(err.message || 'Operation failed on server', 'error');
     }
-
-    setIsFormOpen(false);
-    resetForm();
   };
 
-  // DELETE operation: only delete current user's listing
-  const handleConfirmDelete = () => {
+  // DELETE operation via backend DELETE /api/books/:id
+  const handleConfirmDelete = async () => {
     if (!deleteConfirmationBook) return;
+    const targetId = deleteConfirmationBook._id || deleteConfirmationBook.id;
 
-    setAllListings((prev) =>
-      prev.filter(
-        (b) =>
-          !(b.id === deleteConfirmationBook.id && (b.ownerId === currentUser?.id || b.sellerId === currentUser?.id))
-      )
-    );
-    showToast(`Deleted "${deleteConfirmationBook.title.slice(0, 20)}..."`, 'info');
-    setDeleteConfirmationBook(null);
+    try {
+      await booksAPI.delete(targetId);
+      showToast(`Deleted "${deleteConfirmationBook.title.slice(0, 20)}..."`, 'info');
+      await fetchMyListings();
+    } catch (err) {
+      showToast(err.message || 'Failed to delete listing', 'error');
+    } finally {
+      setDeleteConfirmationBook(null);
+    }
   };
 
-  // TOGGLE STATUS (Active <-> Sold): only for current user's listing
-  const handleToggleStatus = (book) => {
-    if (book.ownerId !== currentUser?.id && book.sellerId !== currentUser?.id) {
-      showToast('You can only update your own listings.', 'error');
-      return;
-    }
+  // TOGGLE STATUS (Active <-> Sold) via backend PUT /api/books/:id
+  const handleToggleStatus = async (book) => {
+    const targetId = book._id || book.id;
     const newStatus = book.status === 'active' ? 'sold' : 'active';
-    const newSoldPrice = newStatus === 'sold' ? book.price : null;
 
-    setAllListings((prev) =>
-      prev.map((b) => {
-        if (b.id === book.id && (b.ownerId === currentUser?.id || b.sellerId === currentUser?.id)) {
-          return { ...b, status: newStatus, soldPrice: newSoldPrice };
-        }
-        return b;
-      })
-    );
-
-    showToast(
-      newStatus === 'sold'
-        ? `Marked "${book.title.slice(0, 18)}..." as Sold! Revenue updated.`
-        : `Re-activated "${book.title.slice(0, 18)}..." for sale.`,
-      'success'
-    );
+    try {
+      await booksAPI.update(targetId, { status: newStatus });
+      showToast(
+        newStatus === 'sold'
+          ? `Marked "${book.title.slice(0, 18)}..." as Sold! Revenue updated.`
+          : `Re-activated "${book.title.slice(0, 18)}..." for sale.`,
+        'success'
+      );
+      await fetchMyListings();
+    } catch (err) {
+      showToast(err.message || 'Failed to update status', 'error');
+    }
   };
 
   // Filtered listings for table view (derived strictly from userListings)
@@ -525,7 +527,12 @@ export default function Dashboard() {
           </div>
 
           {/* Table / Responsive Card Layout */}
-          {displayedListings.length === 0 ? (
+          {loading ? (
+            <div className="text-center py-16 px-4">
+              <Loader2 className="w-10 h-10 text-[#0F382C] animate-spin mx-auto mb-3" />
+              <p className="text-sm font-semibold text-stone-600">Loading your listings from BookLoop backend...</p>
+            </div>
+          ) : displayedListings.length === 0 ? (
             <div className="text-center py-16 px-4">
               <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 flex items-center justify-center mx-auto mb-4 shadow-xs">
                 <BookOpen className="w-8 h-8" />

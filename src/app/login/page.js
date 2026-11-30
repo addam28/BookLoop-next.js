@@ -39,7 +39,7 @@ function LoginFormContent() {
     setError("");
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -56,14 +56,14 @@ function LoginFormContent() {
     setLoading(true);
 
     // Call context login
-    const result = login({ email, password });
+    const result = await login({ email, password });
 
     setLoading(false);
 
-    if (result.success) {
+    if (result && result.success) {
       router.push(redirectUrl);
     } else {
-      setError(result.error || "Login failed. Please check credentials.");
+      setError(result?.message || result?.error || "Login failed. Please check credentials.");
     }
   };
 

@@ -3,30 +3,18 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import SearchFilterBar from '../components/SearchFilterBar';
 import BookCard from '../components/BookCard';
+import { booksAPI } from '../api/apiClient';
 import { featuredBooksData } from '../data/booksData';
 import { 
   Compass, 
   BookOpen, 
   RotateCcw, 
   Sparkles, 
-  ShieldCheck 
+  ShieldCheck,
+  Loader2,
+  AlertCircle
 } from 'lucide-react';
 
-/**
- * Explore Page Component
- * 
- * VIVA / PRACTICAL EXPLANATION:
- * -----------------------------
- * 1. useMemo (Memoizing Expensive Calculations):
- *    `filteredBooks` recalculates ONLY when [books, searchQuery, selectedCategory, conditionFilter, exchangeOnly, sortBy]
- *    change. If other component states or re-renders trigger (e.g. preview modal open/close, navbar badges),
- *    the expensive array filter & sort logic is skipped, returning the cached result.
- * 
- * 2. useCallback (Referential Stability):
- *    In JavaScript, functions are objects. On every render of Explore, normal functions are recreated with new memory references.
- *    Passing recreated functions to SearchFilterBar breaks `React.memo(SearchFilterBar)` optimization.
- *    Wrapping handlers in `useCallback` preserves the exact same function reference across renders.
- */
 export default function Explore() {
   const [searchParams, setSearchParams] = useSearchParams();
   
@@ -38,6 +26,7 @@ export default function Explore() {
   const [exchangeOnly, setExchangeOnly] = useState(false);
   
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
   const [books, setBooks] = useState([]);
 
   // Sync URL parameter if category changes
@@ -48,16 +37,48 @@ export default function Explore() {
     }
   }, [searchParams]);
 
-  // Simulate initial data fetching
-  useEffect(() => {
-    setLoading(true);
-    const timer = setTimeout(() => {
-      setBooks(featuredBooksData);
-      setLoading(false);
-    }, 200);
+  // Normalize book for consistent rendering
+  const normalizeBook = (b) => {
+    if (!b) return null;
+    return {
+      ...b,
+      id: b._id || b.id,
+      _id: b._id || b.id,
+      coverImage:
+        b.image ||
+        b.coverImage ||
+        'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+      price: Number(b.price || 0),
+      originalPrice:
+        Number(b.originalPrice) || Math.round(Number(b.price || 0) * 1.4),
+      rating: b.rating || 4.5,
+      reviewsCount: b.reviewsCount || 10,
+    };
+  };
 
-    return () => clearTimeout(timer);
+  // Fetch books from backend GET /api/books
+  const fetchAllBooks = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await booksAPI.getAll();
+      if (res && res.books && res.books.length > 0) {
+        setBooks(res.books.map(normalizeBook));
+      } else {
+        // If database has 0 books yet, fallback to featuredBooksData
+        setBooks(featuredBooksData.map(normalizeBook));
+      }
+    } catch (err) {
+      console.warn('Backend unavailable, using local catalogue fallback:', err);
+      setBooks(featuredBooksData.map(normalizeBook));
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchAllBooks();
+  }, [fetchAllBooks]);
 
   // 1. useMemo: Optimized filtered & sorted book calculation
   const filteredBooks = useMemo(() => {
@@ -68,9 +89,9 @@ export default function Explore() {
       const q = searchQuery.toLowerCase().trim();
       result = result.filter(
         (b) =>
-          b.title.toLowerCase().includes(q) ||
-          b.author.toLowerCase().includes(q) ||
-          b.category.toLowerCase().includes(q) ||
+          b.title?.toLowerCase().includes(q) ||
+          b.author?.toLowerCase().includes(q) ||
+          b.category?.toLowerCase().includes(q) ||
           (b.isbn && b.isbn.toLowerCase().includes(q))
       );
     }
@@ -78,7 +99,7 @@ export default function Explore() {
     // Filter by Category
     if (selectedCategory !== 'All') {
       result = result.filter(
-        (b) => b.category.toLowerCase() === selectedCategory.toLowerCase()
+        (b) => b.category?.toLowerCase() === selectedCategory.toLowerCase()
       );
     }
 
@@ -89,145 +110,126 @@ export default function Explore() {
 
     // Filter by Barter Availability
     if (exchangeOnly) {
-      result = result.filter((b) => b.exchangeAvailable === true);
+      result = result.filter((b) => b.exchangeAvailable !== false);
     }
 
-    // Sort by Price or Rating
-    if (sortBy === 'price-low') {
-      result.sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-high') {
-      result.sort((a, b) => b.price - a.price);
-    } else if (sortBy === 'rating') {
-      result.sort((a, b) => b.rating - a.rating);
+    // Sort criteria
+    switch (sortBy) {
+      case 'price-low':
+        result.sort((a, b) => a.price - b.price);
+        break;
+      case 'price-high':
+        result.sort((a, b) => b.price - a.price);
+        break;
+      case 'rating':
+        result.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+        break;
+      case 'featured':
+      default:
+        break;
     }
 
     return result;
   }, [books, searchQuery, selectedCategory, conditionFilter, exchangeOnly, sortBy]);
 
-  // 2. useCallback: Memoize callback handlers to ensure referential equality for React.memo child
-  const handleSearchChange = useCallback((value) => {
-    setSearchQuery(value);
-  }, []);
-
-  const handleCategoryChange = useCallback((value) => {
-    setSelectedCategory(value);
-  }, []);
-
-  const handleSortChange = useCallback((value) => {
-    setSortBy(value);
-  }, []);
-
-  const handleConditionChange = useCallback((value) => {
-    setConditionFilter(value);
-  }, []);
-
-  const handleExchangeToggle = useCallback(() => {
-    setExchangeOnly((prev) => !prev);
-  }, []);
+  // 2. useCallback: Memoized filter handlers
+  const handleCategoryChange = useCallback((category) => {
+    setSelectedCategory(category);
+    setSearchParams(category === 'All' ? {} : { category });
+  }, [setSearchParams]);
 
   const handleResetFilters = useCallback(() => {
     setSearchQuery('');
     setSelectedCategory('All');
-    setSortBy('featured');
     setConditionFilter('All');
     setExchangeOnly(false);
+    setSortBy('featured');
     setSearchParams({});
   }, [setSearchParams]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] py-10 md:py-16">
+    <div className="min-h-screen bg-[#FAF8F4] py-8 md:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         
-        {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase tracking-wider mb-2">
-              <Compass className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Campus Marketplace</span>
+        {/* Header Banner */}
+        <div className="bg-gradient-to-r from-[#0F382C] to-emerald-900 rounded-3xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden">
+          <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-radial from-amber-400/10 to-transparent pointer-events-none" />
+          <div className="relative z-10 max-w-2xl space-y-3">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs text-amber-300 text-xs font-bold uppercase tracking-wider">
+              <Compass className="w-3.5 h-3.5" />
+              <span>Campus Book Market</span>
             </div>
-            <h1 className="font-serif text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 tracking-tight">
-              Explore Available Books
+            <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-black text-amber-50">
+              Find Textbooks from Verified Peers
             </h1>
-            <p className="text-stone-600 text-sm sm:text-base mt-2 max-w-2xl font-sans">
-              Browse pre-loved syllabus textbooks, study guides, and popular reads listed by verified students across departments.
+            <p className="text-stone-300 text-xs sm:text-sm leading-relaxed">
+              Browse pre-loved engineering, management, and literature textbooks listed by students in your college. Pay zero platform fee and meet safely on campus.
             </p>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs text-stone-500">
-            <span className="flex items-center gap-1">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Direct Handover
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1">
-              <Sparkles className="w-4 h-4 text-amber-600" />
-              Save up to 70%
-            </span>
           </div>
         </div>
 
-        {/* Memoized Search & Filter Bar with useCallback props */}
+        {/* Search, Filter, and Sort Toolbar */}
         <SearchFilterBar
           searchQuery={searchQuery}
-          onSearchChange={handleSearchChange}
+          onSearchChange={setSearchQuery}
           selectedCategory={selectedCategory}
           onCategoryChange={handleCategoryChange}
-          sortBy={sortBy}
-          onSortChange={handleSortChange}
           conditionFilter={conditionFilter}
-          onConditionChange={handleConditionChange}
+          onConditionChange={setConditionFilter}
           exchangeOnly={exchangeOnly}
-          onExchangeToggle={handleExchangeToggle}
-          totalResults={filteredBooks.length}
+          onExchangeToggle={() => setExchangeOnly((prev) => !prev)}
+          sortBy={sortBy}
+          onSortChange={setSortBy}
           onResetFilters={handleResetFilters}
+          totalResults={filteredBooks.length}
+          // Backwards compatibility props
+          setSearchQuery={setSearchQuery}
+          setSelectedCategory={handleCategoryChange}
+          setConditionFilter={setConditionFilter}
+          setExchangeOnly={setExchangeOnly}
+          setSortBy={setSortBy}
+          onReset={handleResetFilters}
         />
 
-        {/* Books Grid, Skeletons or Empty State */}
+        {/* Main Content Area */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-              <div 
-                key={n} 
-                className="bg-white rounded-2xl p-4 border border-stone-200/80 shadow-xs animate-pulse space-y-4"
-              >
-                <div className="aspect-[3/4] bg-stone-200 rounded-xl" />
-                <div className="h-4 bg-stone-200 rounded w-3/4" />
-                <div className="h-3 bg-stone-200 rounded w-1/2" />
-                <div className="h-8 bg-stone-200 rounded-xl mt-4" />
-              </div>
-            ))}
+          <div className="bg-white rounded-3xl p-16 border border-stone-200 text-center space-y-4">
+            <Loader2 className="w-10 h-10 text-[#0F382C] animate-spin mx-auto" />
+            <p className="text-sm font-semibold text-stone-600">Loading campus book catalogue...</p>
           </div>
-        ) : filteredBooks.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {filteredBooks.map((book) => (
-              <BookCard key={book.id} book={book} />
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-20 px-6 bg-white rounded-3xl border-2 border-dashed border-stone-200 shadow-sm max-w-xl mx-auto space-y-4">
-            <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto">
+        ) : filteredBooks.length === 0 ? (
+          <div className="bg-white rounded-3xl p-12 border-2 border-dashed border-stone-200 text-center space-y-4 max-w-md mx-auto my-12">
+            <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
               <BookOpen className="w-8 h-8" />
             </div>
-            <h3 className="font-serif text-2xl font-bold text-slate-900">
-              No matching books found
+            <h3 className="font-serif text-xl font-bold text-slate-900">
+              No textbooks matched your filter
             </h3>
-            <p className="text-stone-500 text-sm max-w-md mx-auto leading-relaxed">
-              We couldn't find any books matching "{searchQuery || selectedCategory}". Try adjusting your keywords, switching categories, or clearing filters.
+            <p className="text-xs text-stone-500 leading-relaxed">
+              We couldn't find any books matching "{searchQuery || selectedCategory}". Try loosening your search criteria or resetting filters.
             </p>
-            <div className="pt-2 flex flex-wrap justify-center gap-3">
-              <button
-                onClick={handleResetFilters}
-                className="px-5 py-2.5 bg-[#0F382C] hover:bg-emerald-950 text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset All Filters</span>
-              </button>
-              <Link
-                to="/"
-                className="px-5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl transition-all"
-              >
-                Back to Homepage
-              </Link>
+            <button
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F382C] text-white text-xs font-bold hover:bg-emerald-950 transition-colors shadow-xs"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Reset All Filters</span>
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between text-xs text-stone-500 px-1">
+              <span>Showing <strong>{filteredBooks.length}</strong> available listings</span>
+              <span className="flex items-center gap-1.5 text-emerald-800 font-medium">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                Verified Student Listings
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+              {filteredBooks.map((book) => (
+                <BookCard key={book.id || book._id} book={book} />
+              ))}
             </div>
           </div>
         )}

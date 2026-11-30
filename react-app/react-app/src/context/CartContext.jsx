@@ -1,197 +1,196 @@
 // src/context/CartContext.jsx
-import React, { createContext, useContext, useReducer, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useToast } from './ToastContext';
-
-const CART_STORAGE_KEY = 'bookloop_cart_items';
-
-// Cart Action Types
-const CART_ACTIONS = {
-  ADD_TO_CART: 'ADD_TO_CART',
-  INCREASE_QUANTITY: 'INCREASE_QUANTITY',
-  DECREASE_QUANTITY: 'DECREASE_QUANTITY',
-  REMOVE_FROM_CART: 'REMOVE_FROM_CART',
-  CLEAR_CART: 'CLEAR_CART',
-  RESTORE_CART: 'RESTORE_CART'
-};
-
-// Initial state loaded from localStorage if available
-function getInitialCartState() {
-  try {
-    const saved = localStorage.getItem(CART_STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        return { items: parsed };
-      }
-    }
-  } catch (err) {
-    console.error('Error loading cart from localStorage:', err);
-  }
-  return { items: [] };
-}
-
-// Reducer function
-function cartReducer(state, action) {
-  switch (action.type) {
-    case CART_ACTIONS.ADD_TO_CART: {
-      const book = action.payload;
-      const existingIndex = state.items.findIndex((item) => item.id === book.id);
-
-      if (existingIndex > -1) {
-        // Prevent duplicate entry: increment quantity
-        const updatedItems = state.items.map((item, index) => {
-          if (index === existingIndex) {
-            return {
-              ...item,
-              quantity: (item.quantity || 1) + (action.payload.quantity || 1)
-            };
-          }
-          return item;
-        });
-        return { ...state, items: updatedItems };
-      } else {
-        // New item with default quantity 1
-        const newItem = {
-          ...book,
-          quantity: action.payload.quantity || 1
-        };
-        return { ...state, items: [...state.items, newItem] };
-      }
-    }
-
-    case CART_ACTIONS.INCREASE_QUANTITY: {
-      const bookId = action.payload;
-      const updatedItems = state.items.map((item) => {
-        if (item.id === bookId) {
-          return { ...item, quantity: (item.quantity || 1) + 1 };
-        }
-        return item;
-      });
-      return { ...state, items: updatedItems };
-    }
-
-    case CART_ACTIONS.DECREASE_QUANTITY: {
-      const bookId = action.payload;
-      const updatedItems = state.items
-        .map((item) => {
-          if (item.id === bookId) {
-            const newQty = (item.quantity || 1) - 1;
-            return newQty > 0 ? { ...item, quantity: newQty } : null;
-          }
-          return item;
-        })
-        .filter(Boolean); // remove item if quantity drops to 0
-
-      return { ...state, items: updatedItems };
-    }
-
-    case CART_ACTIONS.REMOVE_FROM_CART: {
-      const bookId = action.payload;
-      return {
-        ...state,
-        items: state.items.filter((item) => item.id !== bookId)
-      };
-    }
-
-    case CART_ACTIONS.CLEAR_CART: {
-      return { ...state, items: [] };
-    }
-
-    case CART_ACTIONS.RESTORE_CART: {
-      return { ...state, items: action.payload };
-    }
-
-    default:
-      return state;
-  }
-}
+import { useAuth } from './AuthContext';
+import { cartAPI } from '../api/apiClient';
 
 const CartContext = createContext(null);
 
 export function CartProvider({ children }) {
-  const [state, dispatch] = useReducer(cartReducer, null, getInitialCartState);
   const { showToast } = useToast();
+  const { currentUser, isAuthenticated } = useAuth();
+  const [cartItems, setCartItems] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  // Persist cart to localStorage whenever items change
-  useEffect(() => {
+  // Normalize book item from backend cart
+  const normalizeCartItem = (item) => {
+    if (!item) return null;
+    const book = item.book || item;
+    return {
+      ...book,
+      id: book._id || book.id,
+      _id: book._id || book.id,
+      coverImage:
+        book.image ||
+        book.coverImage ||
+        'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+      quantity: item.quantity || 1,
+      price: Number(book.price || 0),
+      originalPrice:
+        Number(book.originalPrice) || Math.round(Number(book.price || 0) * 1.4),
+    };
+  };
+
+  // Fetch cart from backend ONLY when authenticated
+  const fetchCart = useCallback(async () => {
+    if (!isAuthenticated) {
+      setCartItems([]);
+      return;
+    }
+
     try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.items));
+      setLoading(true);
+      const res = await cartAPI.get();
+      const cartObj = res?.data || res?.cart;
+      if (cartObj && Array.isArray(cartObj.items)) {
+        const normalized = cartObj.items
+          .map(normalizeCartItem)
+          .filter(Boolean);
+        setCartItems(normalized);
+      } else {
+        setCartItems([]);
+      }
     } catch (err) {
-      console.error('Failed to save cart to localStorage:', err);
+      // 401 is normal when session is absent or expired
+      if (err.status !== 401) {
+        console.warn('Could not load cart:', err);
+      }
+      setCartItems([]);
+    } finally {
+      setLoading(false);
     }
-  }, [state.items]);
+  }, [isAuthenticated]);
 
-  // Actions
-  const addToCart = (book, silent = false) => {
-    dispatch({ type: CART_ACTIONS.ADD_TO_CART, payload: book });
-    if (!silent) {
-      showToast(`Added "${book.title.slice(0, 24)}..." to cart!`, 'success');
+  useEffect(() => {
+    fetchCart();
+  }, [fetchCart]);
+
+  // Check if book is in cart (supports both string IDs and object IDs)
+  const isBookInCart = useCallback((bookId) => {
+    if (!bookId) return false;
+    const targetId = typeof bookId === 'object' ? (bookId._id || bookId.id) : bookId;
+    return cartItems.some((item) => (item.id === targetId || item._id === targetId));
+  }, [cartItems]);
+
+  const isInCart = isBookInCart;
+
+  // Add to cart via backend POST /api/cart/items
+  const addToCart = async (book, silent = false) => {
+    if (!isAuthenticated) {
+      showToast('Please sign in to add items to your cart.', 'info');
+      return false;
+    }
+
+    const bookId = book._id || book.id;
+    if (!bookId) return false;
+
+    try {
+      await cartAPI.addItem(bookId, 1);
+      await fetchCart();
+      if (!silent) {
+        showToast(`Added "${(book.title || 'Book').slice(0, 24)}..." to Cart!`, 'success');
+      }
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Failed to add item to cart', 'error');
+      return false;
     }
   };
 
-  const increaseQuantity = (bookId) => {
-    dispatch({ type: CART_ACTIONS.INCREASE_QUANTITY, payload: bookId });
+  // Increase quantity
+  const increaseQuantity = async (bookId) => {
+    if (!isAuthenticated) return;
+    try {
+      await cartAPI.addItem(bookId, 1);
+      await fetchCart();
+    } catch (err) {
+      showToast(err.message || 'Failed to update quantity', 'error');
+    }
   };
 
-  const decreaseQuantity = (bookId) => {
-    dispatch({ type: CART_ACTIONS.DECREASE_QUANTITY, payload: bookId });
+  // Decrease quantity
+  const decreaseQuantity = async (bookId) => {
+    if (!isAuthenticated) return;
+    const existing = cartItems.find((item) => item.id === bookId || item._id === bookId);
+    if (!existing) return;
+
+    if (existing.quantity <= 1) {
+      await removeFromCart(bookId);
+    } else {
+      await removeFromCart(bookId);
+      if (existing.quantity > 1) {
+        await cartAPI.addItem(bookId, existing.quantity - 1);
+        await fetchCart();
+      }
+    }
   };
 
-  const removeFromCart = (bookId, bookTitle) => {
-    dispatch({ type: CART_ACTIONS.REMOVE_FROM_CART, payload: bookId });
-    showToast(
-      bookTitle
-        ? `Removed "${bookTitle.slice(0, 20)}..." from cart.`
-        : 'Item removed from cart.',
-      'info'
-    );
+  // Remove from cart via backend DELETE /api/cart/items/:bookId
+  const removeFromCart = async (bookId) => {
+    if (!isAuthenticated) return;
+    try {
+      await cartAPI.removeItem(bookId);
+      setCartItems((prev) => prev.filter((item) => item.id !== bookId && item._id !== bookId));
+      showToast('Removed from cart.', 'info');
+    } catch (err) {
+      showToast(err.message || 'Failed to remove item', 'error');
+    }
   };
 
-  const clearCart = () => {
-    dispatch({ type: CART_ACTIONS.CLEAR_CART });
-    showToast('Your shopping cart has been cleared.', 'info');
+  // Clear cart
+  const clearCart = async () => {
+    if (!isAuthenticated) {
+      setCartItems([]);
+      return;
+    }
+    for (const item of cartItems) {
+      const id = item.id || item._id;
+      await cartAPI.removeItem(id).catch(() => {});
+    }
+    setCartItems([]);
   };
 
-  // Dynamic calculations
-  const totalItemCount = state.items.reduce(
-    (total, item) => total + (item.quantity || 1),
+  // Computed values
+  const totalItemCount = cartItems.reduce(
+    (sum, item) => sum + (item.quantity || 1),
     0
   );
 
-  const subtotal = state.items.reduce(
-    (total, item) => total + (item.price || 0) * (item.quantity || 1),
+  const subtotal = cartItems.reduce(
+    (sum, item) => sum + (Number(item.price) || 0) * (item.quantity || 1),
     0
   );
 
-  const totalSavings = state.items.reduce((total, item) => {
-    const orig = item.originalPrice || item.price;
-    const diff = Math.max(0, orig - item.price);
-    return total + diff * (item.quantity || 1);
+  const totalSavings = cartItems.reduce((sum, item) => {
+    const orig = Number(item.originalPrice) || Number(item.price) * 1.4;
+    const diff = orig - Number(item.price);
+    return sum + (diff > 0 ? diff * (item.quantity || 1) : 0);
   }, 0);
 
-  const isBookInCart = (bookId) => {
-    return state.items.some((item) => item.id === bookId);
-  };
-
   const getItemQuantity = (bookId) => {
-    const found = state.items.find((item) => item.id === bookId);
-    return found ? found.quantity : 0;
+    if (!bookId) return 0;
+    const targetId = typeof bookId === 'object' ? (bookId._id || bookId.id) : bookId;
+    const found = cartItems.find((i) => i.id === targetId || i._id === targetId);
+    return found ? found.quantity || 1 : 0;
   };
 
   return (
     <CartContext.Provider
       value={{
-        cartItems: state.items,
+        cartItems,
         totalItemCount,
         subtotal,
         totalSavings,
+        loading,
+        fetchCart,
         addToCart,
         increaseQuantity,
         decreaseQuantity,
         removeFromCart,
         clearCart,
+        getItemQuantity,
         isBookInCart,
-        getItemQuantity
+        isInCart,
       }}
     >
       {children}

@@ -22,7 +22,9 @@ export default function AuthModal() {
     authMode,
     setAuthMode,
     currentUser,
-    setCurrentUser,
+    login,
+    register,
+    logout,
     showToast,
   } = useBookContext();
 
@@ -30,38 +32,37 @@ export default function AuthModal() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [college, setCollege] = useState("Delhi Technological University");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isAuthModalOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (authMode === "login") {
-      setCurrentUser({
-        name: name || "Aarav Sharma",
-        email: email || "aarav.sharma@college.edu",
-        college: college,
-        avatar:
-          "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=120",
-        isLoggedIn: true,
-      });
-      showToast("Welcome back to BookLoop!", "success");
-    } else {
-      setCurrentUser({
-        name: name || "New Student",
-        email: email || "student@college.edu",
-        college: college,
-        avatar:
-          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=120",
-        isLoggedIn: true,
-      });
-      showToast("Account created successfully! Welcome to BookLoop.", "success");
+    setIsSubmitting(true);
+    try {
+      if (authMode === "login") {
+        const res = await login({ email, password });
+        if (res && res.success) {
+          setIsAuthModalOpen(false);
+        }
+      } else {
+        const res = await register({
+          name: name || "Student",
+          email,
+          password,
+          university: college,
+        });
+        if (res && res.success) {
+          setIsAuthModalOpen(false);
+        }
+      }
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsAuthModalOpen(false);
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
-    showToast("Logged out successfully.", "info");
+  const handleLogout = async () => {
+    await logout();
     setIsAuthModalOpen(false);
   };
 

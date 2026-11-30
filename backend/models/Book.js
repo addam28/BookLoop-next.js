@@ -1,0 +1,83 @@
+const mongoose = require('mongoose');
+
+const bookSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: [true, 'Book title is required.'],
+      trim: true
+    },
+    author: {
+      type: String,
+      required: [true, 'Author name is required.'],
+      trim: true
+    },
+    ISBN: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    category: {
+      type: String,
+      required: [true, 'Book category is required.'],
+      trim: true,
+      index: true
+    },
+    condition: {
+      type: String,
+      required: [true, 'Book condition is required.'],
+      enum: {
+        values: ['New', 'Like New', 'Good', 'Acceptable', 'Used'],
+        message: '{VALUE} is not a valid condition.'
+      },
+      default: 'Good'
+    },
+    price: {
+      type: Number,
+      required: [true, 'Price is required.'],
+      min: [0, 'Price must be greater than or equal to 0.']
+    },
+    originalPrice: {
+      type: Number,
+      min: [0, 'Original price must be greater than or equal to 0.'],
+      default: null
+    },
+    image: {
+      type: String,
+      trim: true,
+      default: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600'
+    },
+    seller: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'Seller reference is required.'],
+      index: true
+    },
+    status: {
+      type: String,
+      enum: {
+        values: ['active', 'sold'],
+        message: '{VALUE} is not a valid status.'
+      },
+      default: 'active',
+      index: true
+    }
+  },
+  {
+    timestamps: true
+  }
+);
+
+// Compound index for querying active books by category or seller
+bookSchema.index({ seller: 1, status: 1 });
+bookSchema.index({ category: 1, status: 1 });
+bookSchema.index({ title: 'text', author: 'text', description: 'text' });
+
+const Book = mongoose.models.Book || mongoose.model('Book', bookSchema);
+
+module.exports = Book;

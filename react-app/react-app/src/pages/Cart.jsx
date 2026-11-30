@@ -1,7 +1,10 @@
 // src/pages/Cart.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { ordersAPI } from '../api/apiClient';
 import { 
   ShoppingCart, 
   Trash2, 
@@ -11,7 +14,9 @@ import {
   BookOpen, 
   ShieldCheck, 
   RotateCcw,
-  Sparkles 
+  Sparkles,
+  Loader2,
+  CheckCircle2
 } from 'lucide-react';
 
 export default function Cart() {
@@ -23,12 +28,36 @@ export default function Cart() {
     increaseQuantity, 
     decreaseQuantity, 
     removeFromCart, 
-    clearCart 
+    clearCart,
+    loading 
   } = useCart();
+  const { currentUser } = useAuth();
+  const { showToast } = useToast();
 
-  const handleCheckout = () => {
-    alert(`Demo Order placed for ${totalItemCount} books! Total amount: ₹${subtotal}\n\nMeet seller on campus for physical inspection and handover.`);
-    clearCart();
+  const [checkingOut, setCheckingOut] = useState(false);
+  const [orderPlaced, setOrderPlaced] = useState(false);
+
+  const handleCheckout = async () => {
+    if (!currentUser) {
+      showToast('Please sign in to place an order', 'info');
+      return;
+    }
+
+    setCheckingOut(true);
+    try {
+      // Create backend order for items
+      for (const item of cartItems) {
+        const bookId = item._id || item.id;
+        await ordersAPI.create({ bookId });
+      }
+      showToast(`Order placed for ${totalItemCount} book(s)! Check your dashboard or orders.`, 'success');
+      await clearCart();
+      setOrderPlaced(true);
+    } catch (err) {
+      showToast(err.message || 'Failed to place order', 'error');
+    } finally {
+      setCheckingOut(false);
+    }
   };
 
   return (
@@ -61,8 +90,13 @@ export default function Cart() {
           )}
         </div>
 
-        {/* Empty State */}
-        {cartItems.length === 0 ? (
+        {/* Empty State / Loading State */}
+        {loading ? (
+          <div className="bg-white rounded-3xl p-16 border border-stone-200 text-center space-y-4 max-w-lg mx-auto">
+            <Loader2 className="w-10 h-10 text-[#0F382C] animate-spin mx-auto" />
+            <p className="text-sm font-semibold text-stone-600">Loading your cart from campus database...</p>
+          </div>
+        ) : cartItems.length === 0 ? (
           <div className="bg-white rounded-3xl p-10 sm:p-16 border-2 border-dashed border-stone-200 text-center space-y-4 shadow-sm max-w-lg mx-auto">
             <div className="w-20 h-20 rounded-3xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto shadow-xs">
               <ShoppingCart className="w-10 h-10" />

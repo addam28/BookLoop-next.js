@@ -1,0 +1,212 @@
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+
+// Helper to generate JWT
+const generateToken = (id) => {
+  return jwt.sign({ id }, process.env.JWT_SECRET, {
+    expiresIn: '7d'
+  });
+};
+
+// Helper to set HTTP-only cookie with secure environment-specific settings
+const sendTokenCookie = (res, token) => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const cookieOptions = {
+    httpOnly: true,
+    secure: isProduction, // HTTPS only in production
+    sameSite: isProduction ? 'none' : 'lax', // 'none' needed for cross-site cookies in prod HTTPS
+    maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in ms
+  };
+
+  res.cookie('token', token, cookieOptions);
+};
+
+/**
+ * @desc    Register a new user
+ * @route   POST /api/auth/register
+ * @access  Public
+ */
+const register = async (req, res, next) => {
+  try {
+    const {
+      name,
+      email,
+      password,
+      department,
+      semester,
+      university,
+      studentId,
+      avatar
+    } = req.body;
+
+    // 1. Validation
+    if (!name || !name.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Name is required.', statusCode: 400 }
+      });
+    }
+
+    if (!email || !email.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Email address is required.', statusCode: 400 }
+      });
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Please provide a valid email address.', statusCode: 400 }
+      });
+    }
+
+    if (!password) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Password is required.', statusCode: 400 }
+      });
+    }
+
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Password must be at least 6 characters.', statusCode: 400 }
+      });
+    }
+
+    // 2. Check duplicate email
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'An account with this email address already exists.', statusCode: 400 }
+      });
+    }
+
+    // 3. Create user (password is automatically hashed by User model pre-save hook)
+    const user = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      password,
+      department: department ? department.trim() : '',
+      semester: semester ? String(semester).trim() : '',
+      university: university ? university.trim() : '',
+      studentId: studentId ? studentId.trim() : '',
+      avatar: avatar && avatar.trim() ? avatar.trim() : undefined
+    });
+
+    // 4. Generate token and set cookie
+    const token = generateToken(user._id);
+    sendTokenCookie(res, token);
+
+    // 5. Send safe user response
+    res.status(201).json({
+      success: true,
+      message: 'Account registered successfully.',
+      user: user.toJSON()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Authenticate user & get token cookie
+ * @route   POST /api/auth/login
+ * @access  Public
+ */
+const login = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Please provide both email and password.', statusCode: 400 }
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    // Query user and explicitly include password field (which has select: false by default)
+    const user = await User.findOne({ email: normalizedEmail }).select('+password');
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        error: { message: 'Invalid email or password.', statusCode: 401 }
+      });
+    }
+
+    // Compare bcrypt password
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        error: { message: 'Invalid email or password.', statusCode: 401 }
+      });
+    }
+
+    // Generate token and set HTTP-only cookie
+    const token = generateToken(user._id);
+    sendTokenCookie(res, token);
+
+    res.status(200).json({
+      success: true,
+      message: 'Logged in successfully.',
+      user: user.toJSON()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Log out user & clear authentication cookie
+ * @route   POST /api/auth/logout
+ * @access  Public
+ */
+const logout = async (req, res, next) => {
+  try {
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    res.clearCookie('token', {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: isProduction ? 'none' : 'lax'
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Logged out successfully.'
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * @desc    Get currently authenticated user
+ * @route   GET /api/auth/me
+ * @access  Private
+ */
+const getMe = async (req, res, next) => {
+  try {
+    // req.user is set by protect middleware
+    res.status(200).json({
+      success: true,
+      user: req.user
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  register,
+  login,
+  logout,
+  getMe
+};
