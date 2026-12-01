@@ -46,9 +46,10 @@ export default function Home() {
 
   // Filter books dynamically based on selected tab
   const filteredBooks = allBooks.filter((book) => {
+    if (!book) return false;
     if (selectedFilter === "all") return true;
     if (selectedFilter === "exchange") return book.availableForExchange;
-    return book.category.toLowerCase().replace(/\s+/g, "-") === selectedFilter;
+    return (book.category || "").toLowerCase().replace(/\s+/g, "-") === selectedFilter;
   });
 
   const filterTabs = [

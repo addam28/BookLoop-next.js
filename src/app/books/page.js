@@ -41,14 +41,16 @@ function BooksContent() {
 
   // Filter & Search Logic (Requirements 4 & 5)
   const filteredBooks = useMemo(() => {
-    return books
+    const safeBooks = Array.isArray(books) ? books : [];
+    return safeBooks
       .filter((book) => {
+        if (!book) return false;
         // Requirement 4: Search by Title, Author, or ISBN
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
-          const matchesTitle = book.title.toLowerCase().includes(q);
-          const matchesAuthor = book.author.toLowerCase().includes(q);
-          const matchesIsbn = book.isbn.toLowerCase().includes(q);
+          const matchesTitle = (book.title || "").toLowerCase().includes(q);
+          const matchesAuthor = (book.author || "").toLowerCase().includes(q);
+          const matchesIsbn = (book.isbn || "").toLowerCase().includes(q);
 
           if (!matchesTitle && !matchesAuthor && !matchesIsbn) {
             return false;
@@ -57,7 +59,7 @@ function BooksContent() {
 
         // Requirement 5: Filter by Category
         if (selectedCategory !== "all") {
-          const bookCatSlug = book.category.toLowerCase().replace(/\s+/g, "-");
+          const bookCatSlug = (book.category || "").toLowerCase().replace(/\s+/g, "-");
           if (bookCatSlug !== selectedCategory) {
             return false;
           }
@@ -71,23 +73,24 @@ function BooksContent() {
         }
 
         // Requirement 5: Filter by Price Range
+        const price = Number(book.price) || 0;
         if (priceRange === "under-300") {
-          if (book.price > 300) return false;
+          if (price > 300) return false;
         } else if (priceRange === "300-500") {
-          if (book.price < 300 || book.price > 500) return false;
+          if (price < 300 || price > 500) return false;
         } else if (priceRange === "above-500") {
-          if (book.price < 500) return false;
+          if (price < 500) return false;
         } else if (priceRange === "custom") {
-          if (book.price > maxPrice) return false;
+          if (price > maxPrice) return false;
         }
 
         return true;
       })
       .sort((a, b) => {
         // Requirement 5: Sort by Price (low to high, high to low)
-        if (sortBy === "price-low") return a.price - b.price;
-        if (sortBy === "price-high") return b.price - a.price;
-        if (sortBy === "rating") return b.rating - a.rating;
+        if (sortBy === "price-low") return (Number(a.price) || 0) - (Number(b.price) || 0);
+        if (sortBy === "price-high") return (Number(b.price) || 0) - (Number(a.price) || 0);
+        if (sortBy === "rating") return (Number(b.rating) || 0) - (Number(a.rating) || 0);
         return 0; // featured/default order
       });
   }, [
