@@ -8,13 +8,22 @@ const generateToken = (id) => {
   });
 };
 
+// Helper to detect HTTPS requests (works behind Render/Cloudflare proxy even if NODE_ENV is unset)
+const isSecureRequest = (req) => {
+  return (
+    process.env.NODE_ENV === 'production' ||
+    Boolean(req?.secure) ||
+    req?.headers?.['x-forwarded-proto'] === 'https'
+  );
+};
+
 // Helper to set HTTP-only cookie with secure environment-specific settings
-const sendTokenCookie = (res, token) => {
-  const isProduction = process.env.NODE_ENV === 'production';
+const sendTokenCookie = (res, token, req) => {
+  const isHttps = isSecureRequest(req);
   const cookieOptions = {
     httpOnly: true,
-    secure: isProduction, // HTTPS only in production
-    sameSite: isProduction ? 'none' : 'lax', // 'none' needed for cross-site cookies in prod HTTPS
+    secure: isHttps, // HTTPS only in production / behind TLS proxy
+    sameSite: isHttps ? 'none' : 'lax', // 'none' needed for cross-site cookies in prod HTTPS
     maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days in ms
   };
 
@@ -100,7 +109,7 @@ const register = async (req, res, next) => {
 
     // 4. Generate token and set cookie
     const token = generateToken(user._id);
-    sendTokenCookie(res, token);
+    sendTokenCookie(res, token, req);
 
     // 5. Send safe user response
     res.status(201).json({
@@ -152,7 +161,7 @@ const login = async (req, res, next) => {
 
     // Generate token and set HTTP-only cookie
     const token = generateToken(user._id);
-    sendTokenCookie(res, token);
+    sendTokenCookie(res, token, req);
 
     res.status(200).json({
       success: true,
@@ -172,12 +181,12 @@ const login = async (req, res, next) => {
  */
 const logout = async (req, res, next) => {
   try {
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isHttps = isSecureRequest(req);
 
     res.clearCookie('token', {
       httpOnly: true,
-      secure: isProduction,
-      sameSite: isProduction ? 'none' : 'lax'
+      secure: isHttps,
+      sameSite: isHttps ? 'none' : 'lax'
     });
 
     res.status(200).json({

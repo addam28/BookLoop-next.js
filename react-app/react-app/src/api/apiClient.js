@@ -48,6 +48,7 @@ export async function apiRequest(endpoint, options = {}) {
   const config = {
     ...options,
     credentials: 'include', // Sends and receives HTTP-only cookies across origins/ports
+    cache: options.cache || 'no-store',
     headers: defaultHeaders,
   };
 

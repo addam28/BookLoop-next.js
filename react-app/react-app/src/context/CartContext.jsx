@@ -31,9 +31,11 @@ export function CartProvider({ children }) {
     };
   };
 
+  const activeUserId = currentUser?._id || currentUser?.id || null;
+
   // Fetch cart from backend ONLY when authenticated
   const fetchCart = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !activeUserId) {
       setCartItems([]);
       return;
     }
@@ -59,7 +61,7 @@ export function CartProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, activeUserId]);
 
   useEffect(() => {
     fetchCart();

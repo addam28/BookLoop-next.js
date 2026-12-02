@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useLocalStorage } from '../hooks/useLocalStorage';
-import { categoriesData } from '../data/booksData';
+import { academicCategories } from '../data/booksData';
 import { booksAPI } from '../api/apiClient';
 import { 
   BookMarked, 
@@ -128,8 +128,16 @@ export default function Dashboard() {
     };
   };
 
-  // Fetch real user listings from GET /api/books/my-listings
+  const activeUserId = currentUser?._id || currentUser?.id || null;
+
+  // Fetch real user listings strictly for the currently authenticated user
   const fetchMyListings = useCallback(async () => {
+    if (!activeUserId) {
+      setBackendListings([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await booksAPI.getMyListings();
@@ -145,9 +153,10 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activeUserId]);
 
   useEffect(() => {
+    setBackendListings([]);
     fetchMyListings();
   }, [fetchMyListings]);
 
@@ -775,7 +784,7 @@ export default function Dashboard() {
                     onChange={handleInputChange}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-medium focus:outline-hidden focus:border-[#0F382C] cursor-pointer"
                   >
-                    {categoriesData.map((cat) => (
+                    {academicCategories.map((cat) => (
                       <option key={cat.id} value={cat.name}>
                         {cat.name}
                       </option>

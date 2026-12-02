@@ -11,10 +11,10 @@ import {
   Loader2, 
   Globe 
 } from 'lucide-react';
-import { categoriesData } from '../data/booksData';
+import { academicCategories } from '../data/booksData';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { useIsbnLookup } from '../hooks/useIsbnLookup';
+import { useIsbnLookup, SAMPLE_ISBNS } from '../hooks/useIsbnLookup';
 import { booksAPI } from '../api/apiClient';
 
 /**
@@ -57,7 +57,14 @@ export default function Sell() {
     if (apiBook) {
       setTitle(apiBook.title || '');
       setAuthor(apiBook.author || '');
-      if (apiBook.category) setCategory(apiBook.category);
+      if (apiBook.category) {
+        const matchedCat = academicCategories.find(
+          (c) => c.name.toLowerCase() === apiBook.category.toLowerCase()
+        );
+        if (matchedCat) {
+          setCategory(matchedCat.name);
+        }
+      }
       if (apiBook.coverUrl) setCoverImage(apiBook.coverUrl);
       setDescription(
         `Published by ${apiBook.publishers?.join(', ') || 'Academic Press'} (${apiBook.publishDate || 'N/A'}). ` +
@@ -209,30 +216,27 @@ export default function Sell() {
                 </button>
               </div>
 
-              {/* Sample ISBN Chips for Viva Demonstration */}
-              <div className="pt-1 flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] text-emerald-900 font-semibold">Try sample ISBNs:</span>
-                <button
-                  type="button"
-                  onClick={() => handleQuickIsbnClick('9780132350884')}
-                  className="px-2 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-mono text-emerald-950 hover:bg-emerald-100"
-                >
-                  9780132350884 (Clean Code)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickIsbnClick('9780262033848')}
-                  className="px-2 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-mono text-emerald-950 hover:bg-emerald-100"
-                >
-                  9780262033848 (CLRS)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleQuickIsbnClick('9780735211292')}
-                  className="px-2 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-mono text-emerald-950 hover:bg-emerald-100"
-                >
-                  9780735211292 (Atomic Habits)
-                </button>
+              {/* Sample ISBN Chips for Quick Autofill */}
+              <div className="pt-1 space-y-1.5">
+                <span className="text-[11px] text-emerald-900 font-semibold block">
+                  Try sample ISBNs (click to autofill):
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {SAMPLE_ISBNS.map((sample) => (
+                    <button
+                      key={sample.isbn}
+                      type="button"
+                      onClick={() => handleQuickIsbnClick(sample.isbn)}
+                      className={`px-2.5 py-1 rounded-lg border text-[10px] font-mono transition-colors cursor-pointer ${
+                        isbnInput.replace(/[-\s]/g, '') === sample.isbn
+                          ? 'bg-emerald-800 text-white border-emerald-800 font-bold'
+                          : 'bg-white border-emerald-300 text-emerald-950 hover:bg-emerald-100'
+                      }`}
+                    >
+                      {sample.isbn} ({sample.label})
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* API States: Loading / Error / Success */}
@@ -302,7 +306,7 @@ export default function Sell() {
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs font-medium focus:outline-hidden focus:border-[#0F382C] bg-white cursor-pointer"
                 >
-                  {categoriesData.map((c) => (
+                  {academicCategories.map((c) => (
                     <option key={c.id} value={c.name}>
                       {c.name}
                     </option>

@@ -5,16 +5,16 @@ const protect = async (req, res, next) => {
   try {
     let token = null;
 
-    // 1. Check HTTP-only cookie first (preferred for cookie-based auth)
-    if (req.cookies && req.cookies.token) {
-      token = req.cookies.token;
-    } 
-    // 2. Fallback to Authorization Bearer header if provided
-    else if (
+    // 1. Prefer explicit Authorization Bearer header so stale cross-site cookies never override active logins
+    if (
       req.headers.authorization &&
       req.headers.authorization.startsWith('Bearer ')
     ) {
       token = req.headers.authorization.split(' ')[1];
+    }
+    // 2. Fallback to HTTP-only cookie
+    else if (req.cookies && req.cookies.token) {
+      token = req.cookies.token;
     }
 
     if (!token) {
@@ -41,6 +41,11 @@ const protect = async (req, res, next) => {
         }
       });
     }
+
+    // Prevent browser/CDN caching of user-specific authenticated responses
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.vary('Authorization');
+    res.vary('Cookie');
 
     req.user = user;
     next();

@@ -48,6 +48,7 @@ export async function apiRequest(endpoint, options = {}) {
   const config = {
     ...options,
     credentials: "include", // Essential for cookie-based authentication across ports
+    cache: options.cache || "no-store",
     headers: defaultHeaders,
   };
 

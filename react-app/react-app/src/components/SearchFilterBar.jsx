@@ -7,7 +7,7 @@ import {
   Repeat, 
   Keyboard 
 } from 'lucide-react';
-import { categoriesData } from '../data/booksData';
+import { academicCategories } from '../data/booksData';
 
 /**
  * SearchFilterBar Component
@@ -141,7 +141,7 @@ function SearchFilterBar({
             className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-[#0F382C] hover:border-stone-300 transition-all cursor-pointer"
           >
             <option value="All">All Categories</option>
-            {categoriesData.map((cat) => (
+            {academicCategories.map((cat) => (
               <option key={cat.id} value={cat.name}>
                 {cat.name}
               </option>

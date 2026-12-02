@@ -54,6 +54,26 @@ export const categoriesData = [
   }
 ];
 
+export const academicCategories = [
+  { id: "programming", name: "Programming" },
+  { id: "computer-science", name: "Computer Science" },
+  { id: "dsa", name: "Data Structures & Algorithms" },
+  { id: "systems-networks", name: "Operating Systems & Networks" },
+  { id: "web-mobile-dev", name: "Web & App Development" },
+  { id: "ai-data-science", name: "AI & Data Science" },
+  { id: "engineering", name: "Engineering" },
+  { id: "mathematics", name: "Mathematics" },
+  { id: "science", name: "Science" },
+  { id: "physics-chemistry", name: "Physics & Chemistry" },
+  { id: "medical-biology", name: "Medical & Biology" },
+  { id: "commerce-finance", name: "Commerce & Finance" },
+  { id: "management-mba", name: "Management & MBA" },
+  { id: "competitive-exams", name: "Competitive Exams" },
+  { id: "self-development", name: "Self Development" },
+  { id: "fiction", name: "Fiction" },
+  { id: "literature-humanities", name: "Literature & Humanities" }
+];
+
 export const featuredBooksData = [
   {
     id: "b1",

@@ -11,8 +11,9 @@ export function WishlistProvider({ children }) {
   const [wishlistItems, setWishlistItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const { showToast } = useToast();
-  const { isAuthenticated } = useAuth();
+  const { currentUser, isAuthenticated } = useAuth();
   const { addToCart } = useCart();
+  const activeUserId = currentUser?._id || currentUser?.id || null;
 
   const normalizeWishlistBook = (b) => {
     if (!b) return null;
@@ -34,7 +35,7 @@ export function WishlistProvider({ children }) {
 
   // Fetch wishlist from backend ONLY when authenticated
   const fetchWishlist = useCallback(async () => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || !activeUserId) {
       setWishlistItems([]);
       return;
     }
@@ -59,7 +60,7 @@ export function WishlistProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, activeUserId]);
 
   useEffect(() => {
     fetchWishlist();

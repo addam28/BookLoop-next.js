@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react';
  */
 const DEMO_ISBN_CACHE = {
   '9780132350884': {
+    shortLabel: 'Clean Code',
     title: 'Clean Code: A Handbook of Agile Software Craftsmanship',
     author: 'Robert C. Martin',
     publishDate: '2008',
@@ -16,15 +17,17 @@ const DEMO_ISBN_CACHE = {
     category: 'Programming'
   },
   '9780262033848': {
+    shortLabel: 'CLRS Algorithms',
     title: 'Introduction to Algorithms (CLRS 3rd Edition)',
     author: 'Thomas H. Cormen, Charles E. Leiserson',
     publishDate: '2009',
     publishers: ['MIT Press'],
     coverUrl: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=600',
     pages: 1312,
-    category: 'Programming'
+    category: 'Data Structures & Algorithms'
   },
   '9780735211292': {
+    shortLabel: 'Atomic Habits',
     title: 'Atomic Habits: An Easy & Proven Way to Build Good Habits',
     author: 'James Clear',
     publishDate: '2018',
@@ -32,8 +35,104 @@ const DEMO_ISBN_CACHE = {
     coverUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
     pages: 320,
     category: 'Self Development'
+  },
+  '9781118063330': {
+    shortLabel: 'Operating Systems',
+    title: 'Operating System Concepts (9th Edition)',
+    author: 'Abraham Silberschatz, Peter B. Galvin, Greg Gagne',
+    publishDate: '2012',
+    publishers: ['Wiley'],
+    coverUrl: 'https://images.unsplash.com/photo-1532012164546-f432f2e3777f?auto=format&fit=crop&q=80&w=600',
+    pages: 944,
+    category: 'Operating Systems & Networks'
+  },
+  '9780073523323': {
+    shortLabel: 'DBMS (Korth)',
+    title: 'Database System Concepts (6th Edition)',
+    author: 'Abraham Silberschatz, Henry F. Korth, S. Sudarshan',
+    publishDate: '2010',
+    publishers: ['McGraw-Hill Education'],
+    coverUrl: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=600',
+    pages: 1376,
+    category: 'Computer Science'
+  },
+  '9780132126953': {
+    shortLabel: 'Computer Networks',
+    title: 'Computer Networks (5th Edition)',
+    author: 'Andrew S. Tanenbaum, David J. Wetherall',
+    publishDate: '2011',
+    publishers: ['Pearson'],
+    coverUrl: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=600',
+    pages: 960,
+    category: 'Operating Systems & Networks'
+  },
+  '9780131103627': {
+    shortLabel: 'C Programming (K&R)',
+    title: 'The C Programming Language (2nd Edition)',
+    author: 'Brian W. Kernighan, Dennis M. Ritchie',
+    publishDate: '1988',
+    publishers: ['Prentice Hall'],
+    coverUrl: 'https://images.unsplash.com/photo-1532012164546-f432f2e3777f?auto=format&fit=crop&q=80&w=600',
+    pages: 272,
+    category: 'Programming'
+  },
+  '9781491950357': {
+    shortLabel: 'Designing Data-Intensive Apps',
+    title: 'Designing Data-Intensive Applications',
+    author: 'Martin Kleppmann',
+    publishDate: '2017',
+    publishers: ["O'Reilly Media"],
+    coverUrl: 'https://images.unsplash.com/photo-1532012164546-f432f2e3777f?auto=format&fit=crop&q=80&w=600',
+    pages: 616,
+    category: 'Computer Science'
+  },
+  '9788177091670': {
+    shortLabel: 'H.C. Verma Physics',
+    title: 'Concepts of Physics (Vol. 1)',
+    author: 'H.C. Verma',
+    publishDate: '2018',
+    publishers: ['Bharati Bhawan'],
+    coverUrl: 'https://images.unsplash.com/photo-1507842229451-772379980ee0?auto=format&fit=crop&q=80&w=600',
+    pages: 462,
+    category: 'Physics & Chemistry'
+  },
+  '9780201633610': {
+    shortLabel: 'Design Patterns',
+    title: 'Design Patterns: Elements of Reusable Object-Oriented Software',
+    author: 'Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides',
+    publishDate: '1994',
+    publishers: ['Addison-Wesley'],
+    coverUrl: 'https://images.unsplash.com/photo-1532012164546-f432f2e3777f?auto=format&fit=crop&q=80&w=600',
+    pages: 395,
+    category: 'Programming'
+  },
+  '9780143452126': {
+    shortLabel: 'Psychology of Money',
+    title: 'The Psychology of Money',
+    author: 'Morgan Housel',
+    publishDate: '2020',
+    publishers: ['Jaico Publishing House'],
+    coverUrl: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600',
+    pages: 252,
+    category: 'Commerce & Finance'
+  },
+  '9780062316097': {
+    shortLabel: 'Sapiens',
+    title: 'Sapiens: A Brief History of Humankind',
+    author: 'Yuval Noah Harari',
+    publishDate: '2015',
+    publishers: ['Harper'],
+    coverUrl: 'https://images.unsplash.com/photo-1543002588-bfa74002ed7e?auto=format&fit=crop&q=80&w=600',
+    pages: 464,
+    category: 'Literature & Humanities'
   }
 };
+
+export const SAMPLE_ISBNS = Object.entries(DEMO_ISBN_CACHE).map(([isbn, info]) => ({
+  isbn,
+  label: info.shortLabel,
+  category: info.category,
+}));
 
 /**
  * Custom Hook: useIsbnLookup
