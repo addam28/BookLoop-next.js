@@ -15,7 +15,8 @@ import {
   Heart,
   LayoutDashboard,
   User,
-  ChevronDown
+  ChevronDown,
+  MessageSquare
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -131,6 +132,15 @@ export default function Navbar() {
 
           {/* Right Action Icons & Buttons */}
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Private Messages Link */}
+            <Link
+              to="/messages"
+              title="Private Buyer & Seller Messages"
+              className="relative p-2.5 rounded-xl border border-stone-200 text-stone-700 hover:text-[#0F382C] hover:bg-stone-50 hover:border-emerald-300 transition-all"
+            >
+              <MessageSquare className="w-5 h-5" />
+            </Link>
+
             {/* Wishlist Link with dynamic badge */}
             <Link
               to="/wishlist"
@@ -194,6 +204,15 @@ export default function Navbar() {
                       >
                         <LayoutDashboard className="w-3.5 h-3.5 text-emerald-700" />
                         <span>Seller Dashboard</span>
+                      </Link>
+
+                      <Link
+                        to="/messages"
+                        onClick={() => setUserDropdownOpen(false)}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-[#0F382C] transition-colors"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Private Messages</span>
                       </Link>
 
                       <Link
@@ -307,6 +326,15 @@ export default function Navbar() {
           >
             <LayoutDashboard className="w-5 h-5 text-emerald-700" />
             <span>Seller Dashboard</span>
+          </Link>
+
+          <Link
+            to="/messages"
+            onClick={closeMobileMenu}
+            className="w-full px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 text-stone-700 hover:bg-stone-50"
+          >
+            <MessageSquare className="w-5 h-5 text-emerald-700" />
+            <span>Private Messages</span>
           </Link>
 
           <Link

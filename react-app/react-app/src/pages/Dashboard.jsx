@@ -24,7 +24,8 @@ import {
   TrendingUp,
   RotateCcw,
   BookOpen,
-  Loader2
+  Loader2,
+  MessageSquare
 } from 'lucide-react';
 
 const SELLER_STORAGE_KEY = 'bookloop_seller_books';
@@ -411,13 +412,23 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <button
-            onClick={handleOpenAddModal}
-            className="px-5 py-3 bg-[#0F382C] hover:bg-emerald-950 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95 cursor-pointer shrink-0"
-          >
-            <PlusCircle className="w-4 h-4 text-amber-400" />
-            <span>Add New Book Listing</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              to="/messages"
+              className="px-4 py-3 bg-emerald-50 hover:bg-emerald-100 text-[#0F382C] border border-emerald-200 text-xs sm:text-sm font-bold rounded-xl shadow-2xs transition-all flex items-center gap-2"
+            >
+              <MessageSquare className="w-4 h-4 text-emerald-700" />
+              <span>Buyer Messages</span>
+            </Link>
+
+            <button
+              onClick={handleOpenAddModal}
+              className="px-5 py-3 bg-[#0F382C] hover:bg-emerald-950 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md transition-all flex items-center gap-2 active:scale-95 cursor-pointer shrink-0"
+            >
+              <PlusCircle className="w-4 h-4 text-amber-400" />
+              <span>Add New Book Listing</span>
+            </button>
+          </div>
         </div>
 
         {/* 4 Dashboard Metric Statistics */}

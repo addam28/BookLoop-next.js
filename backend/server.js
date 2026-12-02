@@ -17,6 +17,7 @@ const cartRoutes = require('./routes/cartRoutes');
 const wishlistRoutes = require('./routes/wishlistRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const exchangeRoutes = require('./routes/exchangeRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -60,6 +61,7 @@ app.use('/api/cart', cartRoutes);
 app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/exchanges', exchangeRoutes);
+app.use('/api/chats', chatRoutes);
 
 // Health Check Route: GET /api/health
 // Returns server status, uptime, environment, and database connection status

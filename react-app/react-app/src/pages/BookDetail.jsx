@@ -6,6 +6,8 @@ import { featuredBooksData } from '../data/booksData';
 import BookCard from '../components/BookCard';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { 
   ArrowLeft, 
   Star, 
@@ -28,6 +30,8 @@ export default function BookDetail() {
   const navigate = useNavigate();
   const { addToCart, getItemQuantity } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const { currentUser, isAuthenticated } = useAuth();
+  const { showToast } = useToast();
   
   const [book, setBook] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -124,6 +128,28 @@ export default function BookDetail() {
     navigator.clipboard.writeText(window.location.href);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleChatWithSeller = () => {
+    if (!isAuthenticated) {
+      showToast('Please sign in first to chat privately with the seller.', 'info');
+      navigate('/login');
+      return;
+    }
+    const targetId = book._id || book.id;
+    const isMongoId = /^[a-f\d]{24}$/i.test(String(targetId || ''));
+    if (!isMongoId) {
+      showToast('Private chat is available for live student-listed books.', 'info');
+      return;
+    }
+    const sellerId = (book.seller?._id || book.seller?.id || book.seller || '').toString();
+    const myId = (currentUser?._id || currentUser?.id || '').toString();
+    if (sellerId && myId && sellerId === myId) {
+      showToast('This is your own listing. Open Messages to reply to buyers.', 'info');
+      navigate('/messages');
+      return;
+    }
+    navigate(`/messages?bookId=${targetId}`);
   };
 
   const discountPercent =
@@ -244,8 +270,8 @@ export default function BookDetail() {
               </p>
             </div>
 
-            {/* Action Buttons: Add to Cart & Wishlist */}
-            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            {/* Action Buttons: Add to Cart, Chat & Wishlist */}
+            <div className="pt-2 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3">
               <button
                 onClick={handleAddToCart}
                 className={`flex-1 py-3.5 px-6 rounded-2xl font-bold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 ${
@@ -256,6 +282,15 @@ export default function BookDetail() {
               >
                 <ShoppingCart className="w-4 h-4" />
                 <span>{addedAnimation ? 'Added to Cart!' : 'Add to Campus Bag'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleChatWithSeller}
+                className="py-3.5 px-5 rounded-2xl font-bold text-xs sm:text-sm border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[#0F382C] transition-all flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 text-emerald-700" />
+                <span>Chat with Seller</span>
               </button>
 
               <button

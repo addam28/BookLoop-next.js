@@ -16,7 +16,8 @@ import {
   RotateCcw,
   Sparkles,
   Loader2,
-  CheckCircle2
+  CheckCircle2,
+  MessageSquare
 } from 'lucide-react';
 
 export default function Cart() {
@@ -159,7 +160,17 @@ export default function Cart() {
                           <p className="text-xs text-stone-500">by {item.author}</p>
                           <span className="text-[11px] text-stone-400 block mt-0.5">
                             Condition: <strong className="text-stone-700">{item.condition}</strong>
+                            {item.seller?.name ? (
+                              <> • Seller: <strong className="text-stone-700">{item.seller.name}</strong></>
+                            ) : null}
                           </span>
+                          <Link
+                            to={`/messages?bookId=${item._id || item.id}`}
+                            className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0F382C] border border-emerald-200 text-[11px] font-bold transition-colors"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Chat with Seller (Where & When)</span>
+                          </Link>
                         </div>
                       </div>
 

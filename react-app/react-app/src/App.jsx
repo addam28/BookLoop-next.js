@@ -12,6 +12,7 @@ import Wishlist from './pages/Wishlist';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
+import Messages from './pages/Messages';
 import ProtectedRoute from './components/ProtectedRoute';
 
 import { ToastProvider } from './context/ToastContext';
@@ -59,6 +60,14 @@ export default function App() {
                       element={
                         <ProtectedRoute>
                           <Dashboard />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/messages"
+                      element={
+                        <ProtectedRoute>
+                          <Messages />
                         </ProtectedRoute>
                       }
                     />
