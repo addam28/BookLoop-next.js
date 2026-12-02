@@ -2,15 +2,46 @@
 // Reusable client for the BookLoop backend Express API
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+const TOKEN_STORAGE_KEY = "bookloop_auth_token";
+
+function getStoredToken() {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredToken(token) {
+  if (typeof window === "undefined" || !token) return;
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+function clearStoredToken() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 /**
  * Universal fetch wrapper configured with credentials: "include" for HTTP-only cookies
+ * and Authorization Bearer token fallback for cross-origin deployments
  */
 export async function apiRequest(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+  const storedToken = getStoredToken();
 
   const defaultHeaders = {
     "Content-Type": "application/json",
+    ...(storedToken ? { Authorization: `Bearer ${storedToken}` } : {}),
     ...options.headers,
   };
 
@@ -35,6 +66,9 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     if (!res.ok) {
+      if (res.status === 401) {
+        clearStoredToken();
+      }
       const errorMsg =
         data?.error?.message ||
         data?.message ||
@@ -63,9 +97,23 @@ export async function apiRequest(endpoint, options = {}) {
 
 export const authAPI = {
   getMe: () => apiRequest("/auth/me", { method: "GET" }),
-  login: (credentials) => apiRequest("/auth/login", { method: "POST", body: credentials }),
-  register: (userData) => apiRequest("/auth/register", { method: "POST", body: userData }),
-  logout: () => apiRequest("/auth/logout", { method: "POST" }),
+  login: async (credentials) => {
+    const data = await apiRequest("/auth/login", { method: "POST", body: credentials });
+    if (data?.token) setStoredToken(data.token);
+    return data;
+  },
+  register: async (userData) => {
+    const data = await apiRequest("/auth/register", { method: "POST", body: userData });
+    if (data?.token) setStoredToken(data.token);
+    return data;
+  },
+  logout: async () => {
+    try {
+      return await apiRequest("/auth/logout", { method: "POST" });
+    } finally {
+      clearStoredToken();
+    }
+  },
 };
 
 export const booksAPI = {

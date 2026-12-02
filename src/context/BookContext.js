@@ -54,6 +54,7 @@ export function BookProvider({ children }) {
       ...b,
       id: b._id || b.id,
       _id: b._id || b.id,
+      isbn: b.isbn || b.ISBN || "",
       coverImage: b.image || b.coverImage || "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
       originalPrice: b.originalPrice || Math.round(Number(b.price || 0) * 1.4),
       rating: b.rating || 4.5,
