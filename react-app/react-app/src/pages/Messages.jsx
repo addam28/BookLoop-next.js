@@ -57,9 +57,13 @@ export default function Messages() {
   const [meetupPlace, setMeetupPlace] = useState('');
   const [meetupTime, setMeetupTime] = useState('');
 
-  const messagesEndRef = useRef(null);
+  const messagesContainerRef = useRef(null);
   const selectedChatIdRef = useRef(selectedChatId);
   selectedChatIdRef.current = selectedChatId;
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const loadConversations = useCallback(
     async ({ silent = false } = {}) => {
@@ -164,9 +168,35 @@ export default function Messages() {
     }
   }, [activeChat?._id, activeChat?.meetupPlace, activeChat?.meetupTime]);
 
+  // Scroll ONLY inside the chat messages container (never scroll the outer page/footer)
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
   }, [activeChat?.messages?.length, selectedChatId]);
+
+  // Mark the currently open conversation as read when unread messages exist
+  useEffect(() => {
+    if (!activeUserId || !activeChat?._id) return;
+    if ((activeChat.unreadCount || 0) <= 0) return;
+
+    let cancelled = false;
+    chatsAPI
+      .markAsRead(activeChat._id)
+      .then(() => {
+        if (!cancelled) {
+          setConversations((prev) =>
+            prev.map((c) => (c._id === activeChat._id ? { ...c, unreadCount: 0 } : c))
+          );
+          window.dispatchEvent(new Event('bookloop-chats-updated'));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUserId, activeChat?._id, activeChat?.unreadCount]);
 
   const getOtherParticipant = (conv) => {
     if (!conv || !activeUserId) return { name: 'Student', roleLabel: 'Peer' };
@@ -384,15 +414,22 @@ export default function Messages() {
                           <p className="font-bold text-xs text-slate-900 truncate">
                             {info.name}
                           </p>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                              info.isBuyer
-                                ? 'bg-amber-100 text-amber-900'
-                                : 'bg-emerald-100 text-emerald-900'
-                            }`}
-                          >
-                            {info.myRoleLabel}
-                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {(conv.unreadCount || 0) > 0 && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-rose-500 text-white">
+                                {conv.unreadCount} new
+                              </span>
+                            )}
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                info.isBuyer
+                                  ? 'bg-amber-100 text-amber-900'
+                                  : 'bg-emerald-100 text-emerald-900'
+                              }`}
+                            >
+                              {info.myRoleLabel}
+                            </span>
+                          </div>
                         </div>
                         <p className="text-[11px] font-semibold text-[#0F382C] truncate mt-0.5">
                           {conv.book?.title || 'Campus Book'} (₹{conv.book?.price || 0})
@@ -526,7 +563,10 @@ export default function Messages() {
                   </div>
 
                   {/* Messages Feed */}
-                  <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-3 max-h-[380px] bg-white">
+                  <div
+                    ref={messagesContainerRef}
+                    className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-3 max-h-[380px] bg-white"
+                  >
                     {(!activeChat.messages || activeChat.messages.length === 0) ? (
                       <div className="text-center py-10 space-y-2">
                         <MessageSquare className="w-10 h-10 text-stone-300 mx-auto" />
@@ -568,7 +608,6 @@ export default function Messages() {
                         );
                       })
                     )}
-                    <div ref={messagesEndRef} />
                   </div>
 
                   {/* Quick Suggestions + Message Input */}

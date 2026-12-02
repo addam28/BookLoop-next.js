@@ -1,6 +1,6 @@
 // src/components/Navbar.jsx
-import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { 
   BookMarked, 
   ShoppingCart, 
@@ -21,14 +21,71 @@ import {
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { chatsAPI } from '../api/apiClient';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const { totalItemCount } = useCart();
   const { wishlistCount } = useWishlist();
   const { currentUser, isAuthenticated, logout } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const lastNotifiedMessageIdRef = useRef(null);
+  const activeUserId = currentUser?._id || currentUser?.id || null;
+
+  const fetchUnreadSummary = useCallback(async () => {
+    if (!isAuthenticated || !activeUserId) {
+      setUnreadMessagesCount(0);
+      return;
+    }
+
+    try {
+      const res = await chatsAPI.getUnreadSummary();
+      const count = Number(res?.totalUnread || 0);
+      setUnreadMessagesCount(count);
+
+      const latest = res?.latestUnread;
+      if (latest?.messageId && latest.messageId !== lastNotifiedMessageIdRef.current) {
+        lastNotifiedMessageIdRef.current = latest.messageId;
+        const currentOpenChatId = new URLSearchParams(location.search).get('chatId');
+        const isViewingSameChat =
+          location.pathname === '/messages' &&
+          currentOpenChatId &&
+          String(currentOpenChatId) === String(latest.chatId);
+
+        if (!isViewingSameChat) {
+          showToast(
+            `${latest.senderName} sent you a message about "${latest.bookTitle}"`,
+            'info'
+          );
+        }
+      }
+    } catch {
+      // Ignore transient polling or 401 errors
+    }
+  }, [isAuthenticated, activeUserId, location.pathname, location.search, showToast]);
+
+  useEffect(() => {
+    lastNotifiedMessageIdRef.current = null;
+    if (!isAuthenticated || !activeUserId) {
+      setUnreadMessagesCount(0);
+      return;
+    }
+
+    fetchUnreadSummary();
+    const interval = setInterval(fetchUnreadSummary, 5000);
+    const handleChatUpdate = () => fetchUnreadSummary();
+    window.addEventListener('bookloop-chats-updated', handleChatUpdate);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('bookloop-chats-updated', handleChatUpdate);
+    };
+  }, [isAuthenticated, activeUserId, fetchUnreadSummary]);
 
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
@@ -138,7 +195,12 @@ export default function Navbar() {
               title="Private Buyer & Seller Messages"
               className="relative p-2.5 rounded-xl border border-stone-200 text-stone-700 hover:text-[#0F382C] hover:bg-stone-50 hover:border-emerald-300 transition-all"
             >
-              <MessageSquare className="w-5 h-5" />
+              <MessageSquare className={`w-5 h-5 ${unreadMessagesCount > 0 ? 'text-[#0F382C]' : ''}`} />
+              {unreadMessagesCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 bg-amber-500 text-stone-950 text-[11px] font-black rounded-full flex items-center justify-center shadow-xs animate-pulse">
+                  {unreadMessagesCount}
+                </span>
+              )}
             </Link>
 
             {/* Wishlist Link with dynamic badge */}
@@ -209,10 +271,17 @@ export default function Navbar() {
                       <Link
                         to="/messages"
                         onClick={() => setUserDropdownOpen(false)}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-[#0F382C] transition-colors"
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-emerald-50 hover:text-[#0F382C] transition-colors"
                       >
-                        <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
-                        <span>Private Messages</span>
+                        <span className="flex items-center gap-2">
+                          <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+                          <span>Private Messages</span>
+                        </span>
+                        {unreadMessagesCount > 0 && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-400 text-stone-950 font-bold">
+                            {unreadMessagesCount} new
+                          </span>
+                        )}
                       </Link>
 
                       <Link
@@ -331,10 +400,17 @@ export default function Navbar() {
           <Link
             to="/messages"
             onClick={closeMobileMenu}
-            className="w-full px-4 py-3 rounded-xl text-sm font-semibold flex items-center gap-3 text-stone-700 hover:bg-stone-50"
+            className="w-full px-4 py-3 rounded-xl text-sm font-semibold flex items-center justify-between text-stone-700 hover:bg-stone-50"
           >
-            <MessageSquare className="w-5 h-5 text-emerald-700" />
-            <span>Private Messages</span>
+            <span className="flex items-center gap-3">
+              <MessageSquare className="w-5 h-5 text-emerald-700" />
+              <span>Private Messages</span>
+            </span>
+            {unreadMessagesCount > 0 && (
+              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-400 text-stone-950 font-bold">
+                {unreadMessagesCount} new
+              </span>
+            )}
           </Link>
 
           <Link

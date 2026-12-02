@@ -57,6 +57,14 @@ const conversationSchema = new mongoose.Schema(
       type: [messageSchema],
       default: []
     },
+    buyerLastReadAt: {
+      type: Date,
+      default: Date.now
+    },
+    sellerLastReadAt: {
+      type: Date,
+      default: () => new Date(0)
+    },
     lastMessageAt: {
       type: Date,
       default: Date.now,

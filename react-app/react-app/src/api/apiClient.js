@@ -218,12 +218,14 @@ export const exchangesAPI = {
 // 7. Private 1-on-1 Buyer-Seller Chat Endpoints
 export const chatsAPI = {
   getMyChats: () => apiRequest('/chats', { method: 'GET' }),
+  getUnreadSummary: () => apiRequest('/chats/unread-count', { method: 'GET' }),
   startChat: (data) =>
     apiRequest('/chats/start', {
       method: 'POST',
       body: data,
     }),
   getChatById: (id) => apiRequest(`/chats/${id}`, { method: 'GET' }),
+  markAsRead: (id) => apiRequest(`/chats/${id}/read`, { method: 'PATCH' }),
   sendMessage: (id, data) =>
     apiRequest(`/chats/${id}/messages`, {
       method: 'POST',
