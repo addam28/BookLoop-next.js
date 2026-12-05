@@ -7,8 +7,8 @@ const Exchange = require('../models/Exchange');
 const USER_SAFE_FIELDS = 'name email department semester university studentId avatar role createdAt';
 const ALLOWED_USER_ROLES = ['user', 'admin'];
 const ALLOWED_BOOK_STATUSES = ['active', 'sold'];
-const ALLOWED_ORDER_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
-const ALLOWED_EXCHANGE_STATUSES = ['pending', 'accepted', 'rejected', 'completed'];
+const ALLOWED_ORDER_STATUSES = ['pending', 'confirmed', 'ready_for_pickup', 'completed', 'cancelled', 'rejected'];
+const ALLOWED_EXCHANGE_STATUSES = ['pending', 'accepted', 'rejected', 'completed', 'cancelled'];
 
 /**
  * @desc    Get platform-wide admin dashboard statistics

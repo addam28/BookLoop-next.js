@@ -34,11 +34,23 @@ const exchangeSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: {
-        values: ['pending', 'accepted', 'rejected', 'completed'],
+        values: ['pending', 'accepted', 'rejected', 'completed', 'cancelled'],
         message: '{VALUE} is not a valid exchange status.'
       },
       default: 'pending',
       index: true
+    },
+    respondedAt: {
+      type: Date,
+      default: null
+    },
+    completedAt: {
+      type: Date,
+      default: null
+    },
+    cancelledAt: {
+      type: Date,
+      default: null
     }
   },
   {
@@ -46,9 +58,10 @@ const exchangeSchema = new mongoose.Schema(
   }
 );
 
-// Indexes for looking up exchanges for a specific user
+// Indexes for looking up exchanges for a specific user or book
 exchangeSchema.index({ requester: 1, status: 1 });
 exchangeSchema.index({ receiver: 1, status: 1 });
+exchangeSchema.index({ requestedBook: 1, status: 1 });
 
 const Exchange = mongoose.models.Exchange || mongoose.model('Exchange', exchangeSchema);
 

@@ -1,160 +1,156 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Repeat,
   ArrowLeftRight,
-  ShieldCheck,
   CheckCircle2,
-  Sparkles,
-  ArrowRight,
   BookOpen,
-  MessageSquare,
   Search,
-  Filter,
   User,
   MapPin,
-  Tag,
   X,
   Send,
   PlusCircle,
   ExternalLink,
-  Info,
+  XCircle,
+  Loader2,
+  Clock,
 } from "lucide-react";
-import { useBookContext } from "@/context/BookContext";
+import { booksAPI } from "@/lib/api";
+import { useBookContext, normalizeBookRecord } from "@/context/BookContext";
+
+const STATUS_BADGES = {
+  pending: "bg-amber-100 text-amber-900 border-amber-200",
+  accepted: "bg-sky-100 text-sky-900 border-sky-200",
+  completed: "bg-emerald-100 text-emerald-900 border-emerald-200",
+  rejected: "bg-rose-100 text-rose-800 border-rose-200",
+  cancelled: "bg-stone-200 text-stone-700 border-stone-300",
+};
 
 export default function ExchangePage() {
+  const router = useRouter();
   const {
-    books,
     currentUser,
+    userListings,
     createExchangeRequest,
     exchangeRequests,
+    updateExchangeRequestStatus,
     showToast,
   } = useBookContext();
 
+  const [activeTab, setActiveTab] = useState("browse"); // 'browse' | 'requests'
+  const [requestDirectionFilter, setRequestDirectionFilter] = useState("all"); // 'all' | 'incoming' | 'outgoing'
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
 
-  // Selected book for which the user wants to initiate an exchange request
-  const [exchangeTargetBook, setExchangeTargetBook] = useState(null);
+  const [exchangeBooks, setExchangeBooks] = useState([]);
+  const [loadingBooks, setLoadingBooks] = useState(true);
 
-  // Form states for Exchange Request modal
+  const [exchangeTargetBook, setExchangeTargetBook] = useState(null);
   const [selectedOfferedBookId, setSelectedOfferedBookId] = useState("");
-  const [customOfferedTitle, setCustomOfferedTitle] = useState("");
   const [exchangeMessage, setExchangeMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState(null);
 
-  // Filter books available for exchange
-  const availableExchangeBooks = useMemo(() => {
-    if (!books || !Array.isArray(books)) return [];
-    return books.filter((b) => {
-      // Must be available for exchange
-      const isForExchange =
-        b.availableForExchange === true || b.listingType === "Exchange";
-      if (!isForExchange) return false;
+  const currentUserId = currentUser?._id || currentUser?.id;
 
-      // Category filter
-      if (selectedCategory !== "all") {
-        const catKey = b.category?.toLowerCase().replace(/\s+/g, "-");
-        if (catKey !== selectedCategory) return false;
+  const fetchExchangeCatalog = useCallback(async () => {
+    setLoadingBooks(true);
+    try {
+      const params = { availableForExchange: "true", limit: 50, sortBy: "newest" };
+      if (selectedCategory !== "all") params.category = selectedCategory;
+      if (searchQuery.trim()) params.search = searchQuery.trim();
+      const res = await booksAPI.getAll(params);
+      const raw = Array.isArray(res?.books) ? res.books : res?.data || [];
+      setExchangeBooks(raw.map(normalizeBookRecord).filter(Boolean));
+    } catch {
+      setExchangeBooks([]);
+    } finally {
+      setLoadingBooks(false);
+    }
+  }, [selectedCategory, searchQuery]);
+
+  useEffect(() => {
+    fetchExchangeCatalog();
+  }, [fetchExchangeCatalog]);
+
+  const myActiveOfferBooks = useMemo(() => {
+    return (Array.isArray(userListings) ? userListings : []).filter(
+      (b) => b.status === "active"
+    );
+  }, [userListings]);
+
+  const filteredRequests = useMemo(() => {
+    const list = Array.isArray(exchangeRequests) ? exchangeRequests : [];
+    if (!currentUserId) return [];
+    return list.filter((ex) => {
+      const reqId = ex.requester?._id || ex.requester;
+      const recId = ex.receiver?._id || ex.receiver;
+      if (requestDirectionFilter === "incoming") {
+        return String(recId) === String(currentUserId);
       }
-
-      // Search query filter
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          b.title?.toLowerCase().includes(q) ||
-          b.author?.toLowerCase().includes(q) ||
-          b.exchangeWishlist?.toLowerCase().includes(q) ||
-          b.seller?.name?.toLowerCase().includes(q)
-        );
+      if (requestDirectionFilter === "outgoing") {
+        return String(reqId) === String(currentUserId);
       }
-
       return true;
     });
-  }, [books, selectedCategory, searchQuery]);
+  }, [exchangeRequests, requestDirectionFilter, currentUserId]);
 
-  // Books owned / listed by the logged-in user to offer in exchange
-  const myListedBooks = useMemo(() => {
-    if (!books || !Array.isArray(books)) return [];
-    const currentName = currentUser?.name || "Aarav Sharma";
-    return books.filter(
-      (b) =>
-        b.seller?.name?.toLowerCase() === currentName.toLowerCase() ||
-        b.seller?.name === "Aarav Sharma"
-    );
-  }, [books, currentUser]);
-
-  // Handle opening exchange request modal
   const handleOpenExchangeModal = (book) => {
+    if (!currentUser?.isLoggedIn) {
+      showToast("Please sign in to send an exchange request.", "info");
+      router.push("/login?redirect=/exchange");
+      return;
+    }
+    const sellerId = book.seller?._id || book.seller?.id || book.seller;
+    if (currentUserId && String(sellerId) === String(currentUserId)) {
+      showToast("You cannot request an exchange for your own book.", "info");
+      return;
+    }
     setExchangeTargetBook(book);
-    setSelectedOfferedBookId(myListedBooks[0]?.id || "custom");
-    setCustomOfferedTitle("");
+    setSelectedOfferedBookId(myActiveOfferBooks[0]?.id || "");
     setExchangeMessage(
       `Hi ${book.seller?.name || "there"}! I saw your exchange listing for "${book.title}". Would you like to swap books on campus?`
     );
   };
 
-  // Handle submitting exchange request
-  const handleSubmitExchangeRequest = (e) => {
+  const handleSubmitExchangeRequest = async (e) => {
     e.preventDefault();
     if (!exchangeTargetBook) return;
-
-    let offeredBookData = null;
-
-    if (selectedOfferedBookId === "custom") {
-      if (!customOfferedTitle.trim()) {
-        showToast("Please enter the title of the book you are offering.", "info");
-        return;
-      }
-      offeredBookData = {
-        id: `custom-${Date.now()}`,
-        title: customOfferedTitle.trim(),
-        author: "Academic Reference",
-        coverImage:
-          "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
-        condition: "Good",
-      };
-    } else {
-      const found = myListedBooks.find((b) => b.id === selectedOfferedBookId);
-      if (found) {
-        offeredBookData = {
-          id: found.id,
-          title: found.title,
-          author: found.author,
-          coverImage: found.coverImage,
-          condition: found.condition || "Like New",
-        };
-      } else {
-        offeredBookData = {
-          id: `book-default`,
-          title: "Operating System Concepts (10th Ed)",
-          author: "Silberschatz, Galvin",
-          coverImage:
-            "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=600",
-          condition: "Like New",
-        };
-      }
-    }
-
     setSubmitting(true);
+    try {
+      const res = await createExchangeRequest({
+        requestedBookId: exchangeTargetBook.id,
+        offeredBookId: selectedOfferedBookId || undefined,
+        message: exchangeMessage,
+      });
+      if (res?.success) {
+        setExchangeTargetBook(null);
+        setActiveTab("requests");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-    createExchangeRequest({
-      requestedBook: exchangeTargetBook,
-      offeredBook: offeredBookData,
-      message: exchangeMessage,
-    });
-
-    setSubmitting(false);
-    setExchangeTargetBook(null);
+  const handleStatusChange = async (exchangeId, nextStatus) => {
+    setBusyId(exchangeId);
+    try {
+      await updateExchangeRequestStatus(exchangeId, nextStatus);
+      await fetchExchangeCatalog();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-8">
         {/* Banner Section */}
-        <div className="bg-gradient-to-r from-[#0F382C] via-[#144436] to-[#0A261E] rounded-3xl p-8 sm:p-12 text-white shadow-xl relative overflow-hidden">
+        <div className="bg-gradient-to-r from-[#0F382C] via-[#144436] to-[#0A261E] rounded-3xl p-8 sm:p-10 text-white shadow-xl relative overflow-hidden">
           <div className="relative z-10 max-w-2xl space-y-3">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-stone-950 text-xs font-bold shadow-xs">
               <Repeat className="w-3.5 h-3.5" />
@@ -164,363 +160,477 @@ export default function ExchangePage() {
               Book-for-Book Exchange Portal
             </h1>
             <p className="text-xs sm:text-sm text-stone-200 leading-relaxed">
-              Trade your finished semester textbooks with other students on campus without spending cash. See what textbooks other students have and what they want in return!
+              Browse textbooks marked open for exchange, propose one of your listed books, and track every swap from pending request to campus handover.
             </p>
 
             <div className="pt-2 flex flex-wrap gap-3">
-              <Link
-                href="/seller/dashboard"
-                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs shadow transition-colors flex items-center gap-1.5"
+              <button
+                type="button"
+                onClick={() => setActiveTab("requests")}
+                className="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs shadow transition-colors flex items-center gap-1.5 cursor-pointer"
               >
                 <ArrowLeftRight className="w-4 h-4" />
-                <span>View My Exchange Requests</span>
-              </Link>
+                <span>My Exchange Requests ({exchangeRequests?.length || 0})</span>
+              </button>
 
               <Link
                 href="/sell"
                 className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs backdrop-blur-xs border border-white/20 transition-colors flex items-center gap-1.5"
               >
                 <PlusCircle className="w-4 h-4 text-amber-300" />
-                <span>Post Your Book for Swap</span>
+                <span>Post Book for Exchange</span>
               </Link>
             </div>
           </div>
         </div>
 
-        {/* 3-Step Barter Guide */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {[
-            {
-              step: "1",
-              title: "Check 'Wanted' Wishlist",
-              desc: "Every card highlights the exact textbook the student owner wants in exchange.",
-            },
-            {
-              step: "2",
-              title: "Send Exchange Request",
-              desc: "Select one of your coursebooks to propose an even 1:1 book barter.",
-            },
-            {
-              step: "3",
-              title: "Campus Meetup & Swap",
-              desc: "Meet at Central Library or Canteen to swap books with zero fees.",
-            },
-          ].map((item) => (
-            <div
-              key={item.step}
-              className="p-4 rounded-2xl bg-white border border-stone-200/90 shadow-xs flex items-start gap-3"
+        {/* Top Switcher Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="inline-flex p-1.5 rounded-2xl bg-white border border-stone-200 shadow-xs gap-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab("browse")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "browse"
+                  ? "bg-[#0F382C] text-amber-300 shadow-xs"
+                  : "text-stone-600 hover:bg-stone-100"
+              }`}
             >
-              <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-900 font-black flex items-center justify-center text-xs shrink-0">
-                {item.step}
+              Browse Exchange Books ({exchangeBooks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("requests")}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === "requests"
+                  ? "bg-[#0F382C] text-amber-300 shadow-xs"
+                  : "text-stone-600 hover:bg-stone-100"
+              }`}
+            >
+              My Exchange Requests ({exchangeRequests?.length || 0})
+            </button>
+          </div>
+        </div>
+
+        {activeTab === "browse" ? (
+          <>
+            {/* Search & Category Filter */}
+            <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
+                {[
+                  { id: "all", label: "All Subjects" },
+                  { id: "Computer Science", label: "Computer Science" },
+                  { id: "Engineering", label: "Engineering" },
+                  { id: "Programming", label: "Programming" },
+                  { id: "Competitive Exams", label: "Competitive Exams" },
+                  { id: "Fiction", label: "Fiction" },
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.id)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+                      selectedCategory === cat.id
+                        ? "bg-[#0F382C] text-amber-300 shadow-sm"
+                        : "bg-stone-100 hover:bg-stone-200 text-stone-700"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
               </div>
-              <div>
-                <h4 className="text-xs font-bold text-stone-900">{item.title}</h4>
-                <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
-                  {item.desc}
+
+              <div className="relative w-full md:w-72 shrink-0">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search title, author, or ISBN..."
+                  className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-stone-200 bg-stone-50 text-xs focus:outline-none focus:border-[#0F382C]"
+                />
+              </div>
+            </div>
+
+            {loadingBooks ? (
+              <div className="py-16 text-center space-y-3">
+                <Loader2 className="w-8 h-8 text-[#0F382C] animate-spin mx-auto" />
+                <p className="text-xs font-semibold text-stone-500">
+                  Loading books available for exchange...
                 </p>
               </div>
-            </div>
-          ))}
-        </div>
+            ) : exchangeBooks.length === 0 ? (
+              <div className="bg-white rounded-3xl p-12 text-center border border-stone-200 space-y-3">
+                <Repeat className="w-12 h-12 text-stone-300 mx-auto" />
+                <h3 className="text-lg font-bold text-stone-900">
+                  No exchange-enabled books found
+                </h3>
+                <p className="text-xs text-stone-500 max-w-md mx-auto">
+                  List a book with “Allow Direct Book Exchange” enabled or adjust your filters.
+                </p>
+                <Link
+                  href="/sell"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>List Your Book for Exchange</span>
+                </Link>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {exchangeBooks.map((book) => {
+                  const sellerId = book.seller?._id || book.seller?.id || book.seller;
+                  const isOwnBook = Boolean(currentUserId && String(sellerId) === String(currentUserId));
+                  return (
+                    <div
+                      key={book.id}
+                      className="bg-white rounded-3xl border border-stone-200/90 shadow-sm hover:shadow-lg transition-all p-5 flex flex-col justify-between space-y-4"
+                    >
+                      <div className="space-y-4">
+                        <div className="flex gap-4">
+                          <Link
+                            href={`/books/${book.id}`}
+                            className="w-24 h-32 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0"
+                          >
+                            <img
+                              src={book.coverImage}
+                              alt={book.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </Link>
 
-        {/* Search & Category Filter Controls */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border border-stone-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 max-w-full">
-            {[
-              { id: "all", label: "All Subjects" },
-              { id: "computer-science", label: "Computer Science" },
-              { id: "engineering", label: "Engineering" },
-              { id: "programming", label: "Programming" },
-              { id: "competitive-exams", label: "Competitive Exams" },
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 ${
-                  selectedCategory === cat.id
-                    ? "bg-[#0F382C] text-amber-300 shadow-sm"
-                    : "bg-stone-100 hover:bg-stone-200 text-stone-700"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative w-full md:w-64 shrink-0">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search swap book or preference..."
-              className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#0F382C] focus:bg-white"
-            />
-          </div>
-        </div>
-
-        {/* Book Exchange Grid (Requirements 1, 2, 3) */}
-        <div>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl sm:text-2xl font-black text-[#0F382C]">
-              Books Available for Exchange ({availableExchangeBooks.length})
-            </h2>
-            <span className="text-xs text-stone-500 font-medium">
-              ₹0 Barter Swap Listings
-            </span>
-          </div>
-
-          {availableExchangeBooks.length === 0 ? (
-            <div className="bg-white rounded-3xl p-12 text-center border border-stone-200 shadow-sm space-y-3">
-              <Repeat className="w-12 h-12 text-stone-300 mx-auto" />
-              <h3 className="font-bold text-stone-800 text-base">
-                No exchange listings match your filter
-              </h3>
-              <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                Be the first to list a textbook for barter and trade with fellow students.
-              </p>
-              <Link
-                href="/sell"
-                className="inline-block px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow mt-2"
-              >
-                List Book for Swap
-              </Link>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {availableExchangeBooks.map((book) => {
-                const ownerName =
-                  book.seller?.name || "Student Owner";
-                const ownerCollege =
-                  book.seller?.college?.split("(")[0] || "Campus Student";
-                const exchangePref =
-                  book.exchangeWishlist ||
-                  book.exchangePreference ||
-                  "Open to relevant semester coursebooks";
-
-                return (
-                  <div
-                    key={book.id}
-                    className="bg-white rounded-3xl border border-stone-200/90 shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col justify-between group"
-                  >
-                    <div className="p-5 space-y-4">
-                      {/* Top Badges: Condition & Free Exchange Pill */}
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          Condition: {book.condition}
-                        </span>
-
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1">
-                          <Repeat className="w-3 h-3 text-amber-700" />
-                          <span>₹0 Swap</span>
-                        </span>
-                      </div>
-
-                      {/* Book Cover and Basic Info (Requirement 2) */}
-                      <div className="flex items-start gap-4">
-                        <div className="w-20 h-28 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0 shadow-2xs group-hover:scale-102 transition-transform">
-                          <img
-                            src={book.coverImage}
-                            alt={book.title}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              e.currentTarget.src =
-                                "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600";
-                            }}
-                          />
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                                {book.category}
+                              </span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                {book.condition}
+                              </span>
+                            </div>
+                            <Link
+                              href={`/books/${book.id}`}
+                              className="block font-bold text-sm sm:text-base text-stone-900 hover:text-[#0F382C] line-clamp-2"
+                            >
+                              {book.title}
+                            </Link>
+                            <p className="text-xs text-stone-500 truncate">by {book.author}</p>
+                            <p className="text-xs font-extrabold text-[#0F382C]">
+                              Listed Value: ₹{book.price}
+                            </p>
+                          </div>
                         </div>
 
-                        <div className="space-y-1 min-w-0 flex-1">
-                          <h3 className="font-bold text-stone-900 text-sm sm:text-base leading-snug line-clamp-2">
-                            {book.title}
-                          </h3>
-                          <p className="text-xs text-stone-500 truncate">
-                            by {book.author}
+                        <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs">
+                          <span className="font-bold text-amber-900 block">
+                            Owner’s Wanted Book:
+                          </span>
+                          <p className="text-amber-800 mt-0.5">
+                            {book.exchangeWishlist?.trim() || "Open to relevant syllabus textbook offers"}
                           </p>
+                        </div>
 
-                          {/* Owner Name (Requirement 2) */}
-                          <p className="text-xs text-stone-700 pt-0.5">
-                            Owner: <strong className="text-stone-900">{ownerName}</strong>
-                          </p>
-                          <p className="text-[11px] text-stone-400 truncate">
-                            {ownerCollege}
-                          </p>
+                        <div className="flex items-center justify-between text-[11px] text-stone-500">
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <User className="w-3.5 h-3.5 text-emerald-700" />
+                            {book.seller?.name || "Student Seller"}
+                          </span>
+                          <span className="inline-flex items-center gap-1 truncate">
+                            <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                            {book.meetupLocation || "Campus Library"}
+                          </span>
                         </div>
                       </div>
 
-                      {/* Exchange Preference Card (Requirement 2) */}
-                      <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 space-y-1 text-xs">
-                        <span className="font-bold text-amber-900 text-[11px] flex items-center gap-1">
-                          <ArrowLeftRight className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                          Exchange Preference (Wanted in return):
-                        </span>
-                        <p className="text-stone-800 font-semibold leading-snug">
-                          "{exchangePref}"
-                        </p>
+                      <div className="pt-3 border-t border-stone-100 flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isOwnBook}
+                          onClick={() => handleOpenExchangeModal(book)}
+                          className="flex-1 py-2.5 px-4 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] disabled:bg-stone-200 disabled:text-stone-500 text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        >
+                          <Repeat className="w-3.5 h-3.5" />
+                          <span>{isOwnBook ? "Your Own Book" : "Propose Exchange"}</span>
+                        </button>
+                        <Link
+                          href={`/books/${book.id}`}
+                          className="p-2.5 rounded-xl border border-stone-200 text-stone-600 hover:bg-stone-50"
+                          title="View Book Details"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </Link>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          /* MY EXCHANGE REQUESTS TAB */
+          <div className="space-y-4">
+            {!currentUser?.isLoggedIn ? (
+              <div className="bg-white rounded-3xl p-10 text-center border border-stone-200 space-y-3">
+                <ArrowLeftRight className="w-10 h-10 text-amber-600 mx-auto" />
+                <h3 className="text-lg font-bold text-stone-900">
+                  Sign in to view your exchange requests
+                </h3>
+                <Link
+                  href="/login?redirect=/exchange"
+                  className="inline-block px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold"
+                >
+                  Sign In
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: "all", label: "All Exchanges" },
+                    { id: "incoming", label: "Incoming (Requests for My Books)" },
+                    { id: "outgoing", label: "Outgoing (Sent by Me)" },
+                  ].map((dir) => (
+                    <button
+                      key={dir.id}
+                      type="button"
+                      onClick={() => setRequestDirectionFilter(dir.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                        requestDirectionFilter === dir.id
+                          ? "bg-[#0F382C] text-amber-300"
+                          : "bg-white border border-stone-200 text-stone-600"
+                      }`}
+                    >
+                      {dir.label}
+                    </button>
+                  ))}
+                </div>
 
-                    {/* Bottom Action: Exchange Request Button (Requirement 3) */}
-                    <div className="p-4 bg-stone-50/70 border-t border-stone-100 grid grid-cols-2 gap-2">
-                      <Link
-                        href={`/books/${book.id}`}
-                        className="inline-flex items-center justify-center gap-1 py-2.5 px-3 rounded-xl border border-stone-200 text-stone-700 hover:bg-white text-xs font-bold transition-colors"
-                      >
-                        <span>View Details</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
-
-                      <button
-                        type="button"
-                        onClick={() => handleOpenExchangeModal(book)}
-                        className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#0F382C] hover:bg-[#144838] active:scale-[0.98] text-amber-300 text-xs font-bold shadow-md transition-all"
-                      >
-                        <Repeat className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Exchange Request</span>
-                      </button>
-                    </div>
+                {filteredRequests.length === 0 ? (
+                  <div className="bg-white rounded-3xl p-12 text-center border border-stone-200 space-y-3">
+                    <Clock className="w-10 h-10 text-stone-300 mx-auto" />
+                    <h3 className="text-lg font-bold text-stone-900">
+                      No exchange requests in this view
+                    </h3>
+                    <p className="text-xs text-stone-500">
+                      Browse available exchange books to propose a swap!
+                    </p>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                ) : (
+                  <div className="space-y-4">
+                    {filteredRequests.map((ex) => {
+                      const reqUserId = ex.requester?._id || ex.requester;
+                      const recUserId = ex.receiver?._id || ex.receiver;
+                      const isReceiver = String(recUserId) === String(currentUserId);
+                      const isRequester = String(reqUserId) === String(currentUserId);
+                      const status = (ex.status || "pending").toLowerCase();
+
+                      return (
+                        <div
+                          key={ex._id}
+                          className="bg-white rounded-3xl p-5 sm:p-6 border border-stone-200/90 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                        >
+                          <div className="space-y-2 flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full border ${
+                                  STATUS_BADGES[status] || STATUS_BADGES.pending
+                                }`}
+                              >
+                                {status}
+                              </span>
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-stone-100 text-stone-700">
+                                {isReceiver ? "Incoming Request" : "Outgoing Request"}
+                              </span>
+                              <span className="text-[11px] text-stone-400">
+                                {ex.createdAt
+                                  ? new Date(ex.createdAt).toLocaleDateString("en-IN", {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric",
+                                    })
+                                  : ""}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-stone-900">
+                              <span>
+                                Wants: {ex.requestedBook?.title || "Requested Book"}
+                              </span>
+                              {ex.offeredBook && (
+                                <span className="text-amber-700 font-semibold text-xs">
+                                  ⇄ Offering: {ex.offeredBook.title}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs text-stone-500">
+                              {isReceiver
+                                ? `From: ${ex.requester?.name || "Student"}`
+                                : `To: ${ex.receiver?.name || "Book Owner"}`}
+                              {ex.message ? ` — "${ex.message}"` : ""}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {isReceiver && status === "pending" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ex._id}
+                                  onClick={() => handleStatusChange(ex._id, "accepted")}
+                                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Accept</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ex._id}
+                                  onClick={() => handleStatusChange(ex._id, "rejected")}
+                                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Reject</span>
+                                </button>
+                              </>
+                            )}
+
+                            {isRequester && status === "pending" && (
+                              <button
+                                type="button"
+                                disabled={busyId === ex._id}
+                                onClick={() => handleStatusChange(ex._id, "cancelled")}
+                                className="px-3.5 py-2 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-100 text-xs font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                Cancel Request
+                              </button>
+                            )}
+
+                            {status === "accepted" && (isReceiver || isRequester) && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ex._id}
+                                  onClick={() => handleStatusChange(ex._id, "completed")}
+                                  className="px-3.5 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  Mark Swap Completed
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyId === ex._id}
+                                  onClick={() => handleStatusChange(ex._id, "cancelled")}
+                                  className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
+
+                            <Link
+                              href={`/exchange/${ex._id}`}
+                              className="px-3.5 py-2 rounded-xl border border-stone-200 hover:border-[#0F382C] text-xs font-bold text-[#0F382C] flex items-center gap-1"
+                            >
+                              <span>Details</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* =========================================================================
-          EXCHANGE REQUEST MODAL FORM (Requirement 4)
-         ========================================================================= */}
+      {/* Exchange Request Modal */}
       {exchangeTargetBook && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-xs">
           <div
-            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col"
+            className="w-full max-w-lg bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Modal Header */}
-            <div className="p-5 bg-gradient-to-r from-[#0F382C] to-[#154b3b] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-400 text-stone-950 font-bold flex items-center justify-center text-xs shadow">
-                  <Repeat className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-bold text-sm sm:text-base">Propose Book Exchange</h3>
-                  <p className="text-[11px] text-stone-200">
-                    Trade directly with {exchangeTargetBook.seller?.name || "Student"}
-                  </p>
-                </div>
+            <div className="p-5 bg-[#0F382C] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Repeat className="w-5 h-5 text-amber-300" />
+                <h3 className="font-bold text-sm sm:text-base">Send Book Exchange Request</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setExchangeTargetBook(null)}
-                className="p-1.5 rounded-full text-white/70 hover:text-white hover:bg-white/10"
+                className="p-1.5 rounded-full text-white/70 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Form Body */}
-            <form onSubmit={handleSubmitExchangeRequest} className="p-6 space-y-4 overflow-y-auto">
-              {/* Target Book Summary */}
-              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 flex items-center gap-3">
-                <img
-                  src={exchangeTargetBook.coverImage}
-                  alt={exchangeTargetBook.title}
-                  className="w-12 h-16 rounded-lg object-cover border border-stone-200 shrink-0"
-                />
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold uppercase text-amber-800 block">
-                    You Are Requesting:
-                  </span>
-                  <h4 className="font-bold text-stone-900 text-xs truncate">
-                    {exchangeTargetBook.title}
-                  </h4>
-                  <p className="text-[11px] text-stone-500 truncate">
-                    Owner Wanted: "{exchangeTargetBook.exchangeWishlist || "Open for relevant course books"}"
-                  </p>
-                </div>
+            <form onSubmit={handleSubmitExchangeRequest} className="p-6 space-y-4">
+              <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-xs">
+                <span className="text-stone-500 block">Requested Book:</span>
+                <strong className="text-stone-900 text-sm">{exchangeTargetBook.title}</strong>
+                <span className="block text-stone-500 mt-0.5">
+                  Owner: {exchangeTargetBook.seller?.name || "Student Owner"}
+                </span>
               </div>
 
-              {/* Select One of User's Listed Books to Offer (Requirement 4) */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-stone-700">
-                  Select Book to Offer in Exchange <span className="text-rose-500">*</span>
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Select Your Book to Offer in Exchange
                 </label>
-
                 <select
                   value={selectedOfferedBookId}
                   onChange={(e) => setSelectedOfferedBookId(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#0F382C] focus:bg-white text-stone-900 font-medium cursor-pointer"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
                 >
-                  {myListedBooks.length > 0 && (
-                    <optgroup label="From Your Active Listings">
-                      {myListedBooks.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.title} ({b.condition || "Like New"})
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <option value="custom">Other Textbook (Specify Title below)</option>
+                  <option value="">No specific book selected (Negotiate via message)</option>
+                  {myActiveOfferBooks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.title} ({b.condition} • ₹{b.price})
+                    </option>
+                  ))}
                 </select>
+                {myActiveOfferBooks.length === 0 && (
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    Tip: You can{" "}
+                    <Link href="/sell" className="underline font-bold">
+                      list a book
+                    </Link>{" "}
+                    first to attach it directly to your swap offer.
+                  </p>
+                )}
               </div>
 
-              {/* Custom Title Input if custom is chosen */}
-              {selectedOfferedBookId === "custom" && (
-                <div className="space-y-1 animate-in fade-in duration-150">
-                  <label className="block text-xs font-bold text-stone-700">
-                    Book Title You are Offering <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={customOfferedTitle}
-                    onChange={(e) => setCustomOfferedTitle(e.target.value)}
-                    placeholder="e.g. Computer Networks (5th Ed by Tanenbaum)"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C]"
-                  />
-                </div>
-              )}
-
-              {/* Optional Message Field (Requirement 4) */}
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-stone-700">
-                  Optional Message &amp; Meetup Proposal
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Optional Message
                 </label>
                 <textarea
                   rows={3}
                   value={exchangeMessage}
                   onChange={(e) => setExchangeMessage(e.target.value)}
-                  placeholder="Propose a campus meetup time and location (e.g. Central Library lawn after classes)..."
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C]"
+                  placeholder="Propose a campus library meetup time or describe your book..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
                 />
               </div>
 
-              {/* Free Handover Reminder */}
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 flex items-start gap-2">
-                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <span>
-                  This exchange is 100% free of charge. Once the owner accepts your request, you can inspect each other's books and swap them on campus.
-                </span>
-              </div>
-
-              {/* Form Actions */}
-              <div className="pt-2 border-t border-stone-100 flex items-center justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setExchangeTargetBook(null)}
-                  className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 text-xs font-bold hover:bg-stone-50"
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 cursor-pointer"
                 >
                   Cancel
                 </button>
-
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl bg-[#0F382C] hover:bg-[#144838] active:scale-[0.98] text-amber-300 text-xs font-bold shadow-md flex items-center gap-1.5 transition-all"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold shadow cursor-pointer disabled:opacity-60"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>{submitting ? "Sending..." : "Submit Exchange Request"}</span>
+                  <span>{submitting ? "Sending..." : "Send Request"}</span>
                 </button>
               </div>
             </form>

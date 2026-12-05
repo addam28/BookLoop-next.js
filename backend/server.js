@@ -20,6 +20,10 @@ const orderRoutes = require('./routes/orderRoutes');
 const exchangeRoutes = require('./routes/exchangeRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const reviewRoutes = require('./routes/reviewRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const { protect } = require('./middleware/authMiddleware');
+const { getSellerAnalytics } = require('./controllers/orderController');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -65,6 +69,9 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/exchanges', exchangeRoutes);
 app.use('/api/chats', chatRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.get('/api/seller/analytics', protect, getSellerAnalytics);
 
 // Health Check Route: GET /api/health
 // Returns server status, uptime, environment, and database connection status

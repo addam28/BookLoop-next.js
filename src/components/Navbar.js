@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   Repeat,
@@ -24,15 +24,20 @@ import {
   Shield,
   Sun,
   Moon,
+  Bell,
+  CheckCheck,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 import { useTheme } from "@/context/ThemeContext";
 
 export default function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const notifDropdownRef = useRef(null);
   const {
     cartItemCount,
     wishlistCount,
@@ -42,6 +47,11 @@ export default function Navbar() {
     setAuthMode,
     currentUser,
     logout,
+    notifications = [],
+    unreadNotificationCount = 0,
+    fetchNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
   } = useBookContext();
   const { theme, toggleTheme, mounted } = useTheme();
 
@@ -54,10 +64,33 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close mobile menu on route change
+  // Close mobile menu and dropdowns on route change
   useEffect(() => {
     setIsMobileMenuOpen(false);
+    setIsNotifOpen(false);
+    setIsUserMenuOpen(false);
   }, [pathname]);
+
+  // Close notification dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (notifDropdownRef.current && !notifDropdownRef.current.contains(event.target)) {
+        setIsNotifOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleNotificationClick = async (notif) => {
+    setIsNotifOpen(false);
+    if (!notif.isRead && markNotificationRead) {
+      await markNotificationRead(notif._id);
+    }
+    if (notif.link) {
+      router.push(notif.link);
+    }
+  };
 
   const desktopNavLinks = [
     { name: "Home", href: "/" },
@@ -179,6 +212,112 @@ export default function Navbar() {
               <Sun className="w-4 h-4 sm:w-5 sm:h-5 block dark:hidden transition-transform duration-300" />
               <Moon className="w-4 h-4 sm:w-5 sm:h-5 hidden dark:block transition-transform duration-300" />
             </button>
+
+            {/* Notification Bell Icon & Dropdown */}
+            {currentUser?.isLoggedIn && (
+              <div className="relative" ref={notifDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !isNotifOpen;
+                    setIsNotifOpen(next);
+                    if (next && fetchNotifications) fetchNotifications();
+                  }}
+                  aria-label="Notifications"
+                  title="Notifications"
+                  className="relative p-1.5 sm:p-2 rounded-xl text-stone-700 hover:text-[#0F382C] hover:bg-stone-100 transition-colors cursor-pointer"
+                >
+                  <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 sm:min-w-5 sm:h-5 px-1 rounded-full bg-rose-600 text-white font-bold text-[10px] sm:text-[11px] flex items-center justify-center shadow-sm">
+                      {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+
+                {isNotifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-stone-200 z-50 overflow-hidden">
+                    <div className="px-4 py-3 border-b border-stone-100 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-extrabold text-stone-900">
+                          Notifications
+                        </p>
+                        <p className="text-[10px] text-stone-500">
+                          {unreadNotificationCount} unread
+                        </p>
+                      </div>
+                      {unreadNotificationCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => markAllNotificationsRead?.()}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F382C] hover:underline cursor-pointer"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" />
+                          <span>Mark all read</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-8 text-center space-y-1.5">
+                          <Bell className="w-7 h-7 text-stone-300 mx-auto" />
+                          <p className="text-xs font-bold text-stone-700">No notifications yet</p>
+                          <p className="text-[11px] text-stone-500">
+                            Order, exchange, and wishlist alerts appear here.
+                          </p>
+                        </div>
+                      ) : (
+                        notifications.slice(0, 8).map((n) => (
+                          <button
+                            key={n._id}
+                            type="button"
+                            onClick={() => handleNotificationClick(n)}
+                            className={`w-full text-left px-4 py-3 hover:bg-stone-50 transition-colors flex items-start gap-2.5 cursor-pointer ${
+                              !n.isRead ? "bg-amber-50/60" : ""
+                            }`}
+                          >
+                            <span
+                              className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                                !n.isRead ? "bg-amber-500" : "bg-stone-300"
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-stone-900 truncate">
+                                {n.title}
+                              </p>
+                              <p className="text-[11px] text-stone-600 line-clamp-2 mt-0.5">
+                                {n.message}
+                              </p>
+                              <p className="text-[10px] text-stone-400 mt-1">
+                                {n.createdAt
+                                  ? new Date(n.createdAt).toLocaleString("en-IN", {
+                                      day: "numeric",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : ""}
+                              </p>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="px-4 py-2.5 border-t border-stone-100 bg-stone-50 text-center">
+                      <Link
+                        href="/notifications"
+                        onClick={() => setIsNotifOpen(false)}
+                        className="text-xs font-bold text-[#0F382C] hover:underline"
+                      >
+                        View All Notifications →
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Quick Explore Icon for tablet/mobile */}
             <Link
@@ -311,6 +450,22 @@ export default function Navbar() {
                         >
                           <MessageSquare className="w-3.5 h-3.5 text-stone-400" />
                           <span>Campus Messages</span>
+                        </Link>
+
+                        <Link
+                          href="/notifications"
+                          onClick={() => setIsUserMenuOpen(false)}
+                          className="flex items-center justify-between px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 hover:text-[#0F382C]"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Bell className="w-3.5 h-3.5 text-stone-400" />
+                            <span>Notifications</span>
+                          </span>
+                          {unreadNotificationCount > 0 && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-rose-600 text-white">
+                              {unreadNotificationCount}
+                            </span>
+                          )}
                         </Link>
 
                         {currentUser?.role === "admin" && (

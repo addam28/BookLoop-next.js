@@ -5,7 +5,8 @@ const {
   register,
   login,
   logout,
-  getMe
+  getMe,
+  getPublicSellerProfile
 } = require('../controllers/authController');
 
 const { protect } = require('../middleware/authMiddleware');
@@ -14,6 +15,7 @@ const { protect } = require('../middleware/authMiddleware');
 router.post('/register', register);
 router.post('/login', login);
 router.post('/logout', logout);
+router.get('/seller/:id', getPublicSellerProfile);
 
 // Protected endpoint
 router.get('/me', protect, getMe);

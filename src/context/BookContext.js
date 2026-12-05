@@ -8,9 +8,90 @@ import {
   wishlistAPI,
   ordersAPI,
   exchangesAPI,
+  notificationsAPI,
 } from '@/lib/api';
 
 const BookContext = createContext(null);
+
+const DEFAULT_BOOK_COVER =
+  'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600';
+
+const ORDER_STATUS_LABELS = {
+  pending: 'Order Placed',
+  confirmed: 'Seller Confirmed',
+  ready_for_pickup: 'Ready for Pickup',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  rejected: 'Rejected',
+};
+
+export function normalizeBookRecord(b) {
+  if (!b) return null;
+  const primaryImage = b.image || b.coverImage || DEFAULT_BOOK_COVER;
+  const gallery = [
+    primaryImage,
+    ...(Array.isArray(b.images) ? b.images : []),
+  ].filter(Boolean);
+  const uniqueGallery = [...new Set(gallery)];
+  const priceNum = Number(b.price) || 0;
+  const origNum = b.originalPrice ? Number(b.originalPrice) : Math.round(priceNum * 1.4);
+  const discountPct =
+    origNum > priceNum && origNum > 0
+      ? `${Math.round(((origNum - priceNum) / origNum) * 100)}% off`
+      : b.discount || '';
+
+  return {
+    ...b,
+    id: b._id || b.id,
+    _id: b._id || b.id,
+    isbn: b.isbn || b.ISBN || '',
+    coverImage: primaryImage,
+    image: primaryImage,
+    images: uniqueGallery,
+    originalPrice: origNum,
+    discount: discountPct,
+    averageRating: typeof b.averageRating === 'number' ? b.averageRating : Number(b.rating) || 0,
+    rating: typeof b.averageRating === 'number' ? b.averageRating : Number(b.rating) || 0,
+    reviewCount: typeof b.reviewCount === 'number' ? b.reviewCount : Number(b.reviewsCount) || 0,
+    reviewsCount: typeof b.reviewCount === 'number' ? b.reviewCount : Number(b.reviewsCount) || 0,
+    availableForExchange: Boolean(b.availableForExchange),
+    exchangeWishlist: b.exchangeWishlist || '',
+    meetupLocation: b.meetupLocation || b.seller?.university || 'Central University Library',
+  };
+}
+
+export function normalizeOrderRecord(o) {
+  if (!o) return null;
+  const id = o._id || o.id;
+  const rawStatus = (o.status || 'pending').toLowerCase();
+  const bookObj = o.book && typeof o.book === 'object' ? normalizeBookRecord(o.book) : null;
+  const amount = Number(o.amount ?? o.totalPrice ?? o.price ?? bookObj?.price) || 0;
+  const createdDate = o.createdAt ? new Date(o.createdAt) : new Date();
+
+  return {
+    ...o,
+    id,
+    _id: id,
+    status: rawStatus,
+    statusLabel: o.statusLabel || ORDER_STATUS_LABELS[rawStatus] || rawStatus,
+    bookName: bookObj?.title || o.bookName || o.title || 'Book Listing',
+    title: bookObj?.title || o.title || o.bookName || 'Book Listing',
+    author: bookObj?.author || o.author || 'Campus Author',
+    coverImage: bookObj?.coverImage || o.coverImage || DEFAULT_BOOK_COVER,
+    bookId: bookObj?._id || o.book,
+    price: amount,
+    totalPrice: amount,
+    originalPrice: bookObj?.originalPrice || o.originalPrice || null,
+    sellerName: o.seller?.name || o.sellerName || 'Campus Seller',
+    sellerCollege: o.seller?.university || o.sellerCollege || 'Campus',
+    sellerDept: o.seller?.department || o.sellerDept || 'Academic',
+    buyerName: o.buyer?.name || o.buyerName || 'Student Buyer',
+    orderDate: o.orderDate || createdDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    meetupLocation: o.meetupLocation || bookObj?.meetupLocation || 'Central University Library',
+    isCancelEligible: ['pending', 'confirmed', 'ready_for_pickup'].includes(rawStatus),
+    timeline: Array.isArray(o.timeline) ? o.timeline : [],
+  };
+}
 
 export function BookProvider({ children }) {
   // Current user state (hydrated from /api/auth/me)
@@ -29,6 +110,8 @@ export function BookProvider({ children }) {
   const [orders, setOrders] = useState([]);
   const [sales, setSales] = useState([]);
   const [exchangeRequests, setExchangeRequests] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
 
   // UI state (modals, drawers, toasts)
   const [searchQuery, setSearchQuery] = useState('');
@@ -48,19 +131,7 @@ export function BookProvider({ children }) {
   };
 
   // Helper to normalize book object (ensure id, _id, price, seller exist consistently)
-  const normalizeBook = (b) => {
-    if (!b) return null;
-    return {
-      ...b,
-      id: b._id || b.id,
-      _id: b._id || b.id,
-      isbn: b.isbn || b.ISBN || "",
-      coverImage: b.image || b.coverImage || "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
-      originalPrice: b.originalPrice || Math.round(Number(b.price || 0) * 1.4),
-      rating: b.rating || 4.5,
-      reviewsCount: b.reviewsCount || 12,
-    };
-  };
+  const normalizeBook = (b) => normalizeBookRecord(b);
 
   // 1. Fetch public books from backend
   const fetchBooks = useCallback(async (params = {}) => {
@@ -85,10 +156,10 @@ export function BookProvider({ children }) {
     return [];
   }, []);
 
-  // 2. Fetch authenticated user data (Cart, Wishlist, Listings, Orders, Exchanges)
+  // 2. Fetch authenticated user data (Cart, Wishlist, Listings, Orders, Exchanges, Notifications)
   const fetchUserData = useCallback(async () => {
     try {
-      const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes] =
+      const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes, notifRes] =
         await Promise.allSettled([
           cartAPI.get(),
           wishlistAPI.get(),
@@ -96,35 +167,47 @@ export function BookProvider({ children }) {
           ordersAPI.getMyOrders(),
           ordersAPI.getMySales(),
           exchangesAPI.getAll(),
+          notificationsAPI.getAll({ limit: 30 }),
         ]);
 
       if (cartRes.status === 'fulfilled' && cartRes.value?.cart) {
-        const items = (cartRes.value.cart.items || []).map((item) => ({
-          ...normalizeBook(item.book),
-          quantity: item.quantity || 1,
-        }));
+        const items = (cartRes.value.cart.items || [])
+          .filter((item) => item && item.book)
+          .map((item) => ({
+            ...normalizeBookRecord(item.book),
+            quantity: item.quantity || 1,
+          }));
         setCartItems(items);
       }
 
       if (wishRes.status === 'fulfilled' && wishRes.value?.wishlist) {
-        const booksInWish = (wishRes.value.wishlist.books || []).map(normalizeBook);
+        const booksInWish = (wishRes.value.wishlist.books || []).map(normalizeBookRecord).filter(Boolean);
         setWishlist(booksInWish);
       }
 
       if (listingsRes.status === 'fulfilled' && listingsRes.value?.books) {
-        setUserListings(listingsRes.value.books.map(normalizeBook));
+        setUserListings(listingsRes.value.books.map(normalizeBookRecord).filter(Boolean));
       }
 
-      if (ordersRes.status === 'fulfilled' && ordersRes.value?.orders) {
-        setOrders(ordersRes.value.orders);
+      if (ordersRes.status === 'fulfilled') {
+        const rawOrders = ordersRes.value?.data || ordersRes.value?.orders || [];
+        setOrders(Array.isArray(rawOrders) ? rawOrders.map(normalizeOrderRecord).filter(Boolean) : []);
       }
 
-      if (salesRes.status === 'fulfilled' && salesRes.value?.sales) {
-        setSales(salesRes.value.sales);
+      if (salesRes.status === 'fulfilled') {
+        const rawSales = salesRes.value?.data || salesRes.value?.sales || [];
+        setSales(Array.isArray(rawSales) ? rawSales.map(normalizeOrderRecord).filter(Boolean) : []);
       }
 
-      if (exchangesRes.status === 'fulfilled' && exchangesRes.value?.exchanges) {
-        setExchangeRequests(exchangesRes.value.exchanges);
+      if (exchangesRes.status === 'fulfilled') {
+        const rawEx = exchangesRes.value?.data || exchangesRes.value?.exchanges || [];
+        setExchangeRequests(Array.isArray(rawEx) ? rawEx : []);
+      }
+
+      if (notifRes.status === 'fulfilled' && notifRes.value) {
+        const list = notifRes.value.notifications || notifRes.value.data || [];
+        setNotifications(Array.isArray(list) ? list : []);
+        setUnreadNotificationCount(Number(notifRes.value.unreadCount) || 0);
       }
     } catch (err) {
       console.error('Error fetching user data:', err);
@@ -162,6 +245,18 @@ export function BookProvider({ children }) {
   useEffect(() => {
     if (currentUser?.isLoggedIn) {
       fetchUserData();
+      const timer = setInterval(() => {
+        notificationsAPI
+          .getAll({ limit: 30 })
+          .then((res) => {
+            if (res) {
+              setNotifications(Array.isArray(res.notifications) ? res.notifications : []);
+              setUnreadNotificationCount(Number(res.unreadCount) || 0);
+            }
+          })
+          .catch(() => {});
+      }, 30000);
+      return () => clearInterval(timer);
     } else {
       setUserListings([]);
       setCartItems([]);
@@ -169,6 +264,8 @@ export function BookProvider({ children }) {
       setOrders([]);
       setSales([]);
       setExchangeRequests([]);
+      setNotifications([]);
+      setUnreadNotificationCount(0);
     }
   }, [currentUser, fetchUserData]);
 
@@ -405,20 +502,22 @@ export function BookProvider({ children }) {
     return updateBook(bookId, { status: newStatus });
   };
 
-  // Orders Actions
-  const createOrder = async (bookId) => {
+  // Orders Actions (Real Backend API)
+  const createOrder = async (bookId, meetupLocation) => {
     if (!currentUser?.isLoggedIn) {
       setIsAuthModalOpen(true);
+      showToast('Please sign in to place an order', 'info');
       return { success: false, message: 'Authentication required' };
     }
 
     try {
-      const res = await ordersAPI.create({ bookId });
-      if (res && res.order) {
+      const res = await ordersAPI.create({ bookId, meetupLocation });
+      const created = res?.order || res?.data;
+      if (created) {
+        const normalized = normalizeOrderRecord(created);
         showToast('Order placed successfully!', 'success');
-        fetchBooks();
-        fetchUserData();
-        return { success: true, order: res.order };
+        await Promise.allSettled([fetchBooks(), fetchUserData()]);
+        return { success: true, order: normalized };
       }
       return { success: false, message: res?.message || 'Failed to place order' };
     } catch (err) {
@@ -427,60 +526,72 @@ export function BookProvider({ children }) {
     }
   };
 
-  const addOrder = async (orderData) => {
+  const addOrder = async (orderData = {}) => {
     const bookId = orderData.bookId || orderData.book?._id || orderData.book?.id;
     if (bookId) {
-      return createOrder(bookId);
+      const res = await createOrder(bookId, orderData.meetupLocation);
+      return res?.order || null;
     }
-    // If placing from cart items
     if (cartItems.length > 0) {
       let lastOrder = null;
       for (const item of cartItems) {
         const itemBookId = item._id || item.id;
-        const res = await createOrder(itemBookId);
-        if (res && res.order) lastOrder = res.order;
+        if (!itemBookId) continue;
+        const res = await createOrder(itemBookId, orderData.meetupLocation);
+        if (res?.order) lastOrder = res.order;
       }
-      await clearCart();
-      return lastOrder || { id: 'ORD-' + Date.now(), status: 'Pending' };
+      return lastOrder;
     }
-    return { id: 'ORD-' + Date.now(), status: 'Pending' };
+    return null;
   };
 
-  const cancelOrder = async (orderId, reason) => {
-    showToast(`Order #${orderId?.slice(-6) || ''} cancelled.`, 'info');
-    setOrders((prev) =>
-      prev.map((ord) => ((ord._id || ord.id) === orderId ? { ...ord, status: 'Cancelled' } : ord))
-    );
-    return { success: true };
+  const updateOrderStatus = async (orderId, status, note = '') => {
+    try {
+      const res = await ordersAPI.updateStatus(orderId, status, note);
+      const updatedRaw = res?.order || res?.data;
+      if (updatedRaw) {
+        const updated = normalizeOrderRecord(updatedRaw);
+        setOrders((prev) =>
+          prev.map((ord) => ((ord._id || ord.id) === orderId ? updated : ord))
+        );
+        setSales((prev) =>
+          prev.map((sale) => ((sale._id || sale.id) === orderId ? updated : sale))
+        );
+        showToast(res?.message || `Order marked as ${updated.statusLabel}`, 'success');
+        fetchUserData();
+        fetchBooks();
+        return { success: true, order: updated };
+      }
+      return { success: false, message: res?.message || 'Failed to update order status' };
+    } catch (err) {
+      showToast(err.message || 'Could not update order status', 'error');
+      return { success: false, message: err.message };
+    }
   };
 
-  const updateOrderStatus = async (orderId, status) => {
-    setOrders((prev) =>
-      prev.map((ord) => ((ord._id || ord.id) === orderId ? { ...ord, status } : ord))
-    );
-    setSales((prev) =>
-      prev.map((sale) => ((sale._id || sale.id) === orderId ? { ...sale, status } : sale))
-    );
-    showToast(`Order status updated to ${status}`, 'success');
+  const cancelOrder = async (orderId, reason = '') => {
+    return updateOrderStatus(orderId, 'cancelled', reason);
   };
 
-  // Exchanges Actions
+  // Exchanges Actions (Real Backend API)
   const createExchangeRequest = async (data) => {
     if (!currentUser?.isLoggedIn) {
       setIsAuthModalOpen(true);
+      showToast('Please sign in to send an exchange request', 'info');
       return { success: false, message: 'Authentication required' };
     }
 
     try {
       const res = await exchangesAPI.create({
-        requestedBookId: data.requestedBookId || data.bookId || data.targetBookId,
-        offeredBookId: data.offeredBookId || undefined,
+        requestedBookId: data.requestedBookId || data.requestedBook?._id || data.requestedBook?.id || data.bookId || data.targetBookId,
+        offeredBookId: data.offeredBookId || data.offeredBook?._id || data.offeredBook?.id || undefined,
         message: data.message || '',
       });
-      if (res && res.exchange) {
+      const created = res?.exchange || res?.data;
+      if (created) {
         showToast('Exchange request sent successfully!', 'success');
-        fetchUserData();
-        return { success: true, exchange: res.exchange };
+        await fetchUserData();
+        return { success: true, exchange: created };
       }
       return { success: false, message: res?.message || 'Failed to request exchange' };
     } catch (err) {
@@ -492,15 +603,58 @@ export function BookProvider({ children }) {
   const updateExchangeRequestStatus = async (exchangeId, status) => {
     try {
       const res = await exchangesAPI.updateStatus(exchangeId, status);
-      if (res && res.exchange) {
-        showToast(`Exchange request ${status}`, 'info');
-        fetchUserData();
-        return { success: true, exchange: res.exchange };
+      const updated = res?.exchange || res?.data;
+      if (updated) {
+        showToast(res?.message || `Exchange request ${status}`, 'success');
+        await Promise.allSettled([fetchUserData(), fetchBooks()]);
+        return { success: true, exchange: updated };
       }
       return { success: false, message: res?.message || 'Failed to update status' };
     } catch (err) {
       showToast(err.message || 'Failed to update status', 'error');
       return { success: false, message: err.message };
+    }
+  };
+
+  // Notifications Actions
+  const fetchNotifications = useCallback(async () => {
+    if (!currentUser?.isLoggedIn) return [];
+    try {
+      const res = await notificationsAPI.getAll({ limit: 30 });
+      const list = res?.notifications || res?.data || [];
+      setNotifications(Array.isArray(list) ? list : []);
+      setUnreadNotificationCount(Number(res?.unreadCount) || 0);
+      return list;
+    } catch {
+      return [];
+    }
+  }, [currentUser?.isLoggedIn]);
+
+  const markNotificationRead = async (notificationId) => {
+    try {
+      const res = await notificationsAPI.markRead(notificationId);
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+      );
+      if (typeof res?.unreadCount === 'number') {
+        setUnreadNotificationCount(res.unreadCount);
+      } else {
+        setUnreadNotificationCount((c) => Math.max(0, c - 1));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await notificationsAPI.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadNotificationCount(0);
+      return true;
+    } catch {
+      return false;
     }
   };
 
@@ -514,15 +668,15 @@ export function BookProvider({ children }) {
     });
   };
 
-  // Calculated Seller Stats
+  // Calculated Seller Stats (Revenue summed strictly from completed orders)
   const sellerStats = {
     totalListings: userListings.length,
     activeListings: userListings.filter((b) => b.status === 'active').length,
-    soldListings: userListings.filter((b) => b.status === 'sold').length,
-    totalSalesCount: sales.length,
+    soldListings: sales.filter((s) => s.status === 'completed').length,
+    totalSalesCount: sales.filter((s) => s.status === 'completed').length,
     totalEarnings: sales
-      .filter((s) => s.status !== 'cancelled')
-      .reduce((sum, s) => sum + (Number(s.amount) || 0), 0),
+      .filter((s) => s.status === 'completed')
+      .reduce((sum, s) => sum + (Number(s.amount ?? s.price) || 0), 0),
   };
 
   const value = {
@@ -584,6 +738,13 @@ export function BookProvider({ children }) {
     createExchange: createExchangeRequest,
     updateExchangeRequestStatus,
     updateExchangeStatus: updateExchangeRequestStatus,
+
+    // Notifications
+    notifications,
+    unreadNotificationCount,
+    fetchNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
 
     // UI State
     searchQuery,

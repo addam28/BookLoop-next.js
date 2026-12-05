@@ -47,17 +47,8 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { useBookContext } from "@/context/BookContext";
-
-// Sample Sales Trends for Recharts (Sales Overview Chart)
-const salesChartData = [
-  { month: "Jun", earnings: 650, booksSold: 1 },
-  { month: "Jul", earnings: 1150, booksSold: 2 },
-  { month: "Aug", earnings: 2850, booksSold: 5 }, // Semester start surge
-  { month: "Sep", earnings: 3400, booksSold: 6 },
-  { month: "Oct", earnings: 1900, booksSold: 3 },
-  { month: "Nov", earnings: 4200, booksSold: 7 }, // Current placement & exam rush
-];
+import { useBookContext, normalizeOrderRecord } from "@/context/BookContext";
+import { sellerAPI } from "@/lib/api";
 
 export default function SellerDashboardPage() {
   const router = useRouter();
@@ -68,85 +59,74 @@ export default function SellerDashboardPage() {
   const deleteBook = context?.deleteBook;
   const toggleBookSold = context?.toggleBookSold;
   const currentUser = context?.currentUser;
+  const authLoading = context?.authLoading;
   const setCurrentUser = context?.setCurrentUser;
   const showToast = context?.showToast || console.log;
   const exchangeRequests = context?.exchangeRequests || [];
   const updateExchangeRequestStatus = context?.updateExchangeRequestStatus;
-  const contextOrders = context?.orders || [];
+  const contextSales = context?.sales || [];
   const updateOrderStatus = context?.updateOrderStatus;
   const conversations = context?.conversations || [];
   const sendConversationMessage = context?.sendConversationMessage;
 
-  const [activeTab, setActiveTab] = useState("overview"); // 'overview' | 'my-books' | 'add-book' | 'orders' | 'exchange-requests' | 'messages' | 'profile'
+  const [activeTab, setActiveTab] = useState("overview");
   const [exchangeFilter, setExchangeFilter] = useState("all");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState(null);
+  const [busyOrderId, setBusyOrderId] = useState(null);
+
+  const loadAnalytics = React.useCallback(async () => {
+    if (!currentUser?.isLoggedIn) {
+      setAnalytics(null);
+      setAnalyticsLoading(false);
+      return;
+    }
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+    try {
+      const res = await sellerAPI.getAnalytics();
+      setAnalytics(res || null);
+    } catch (err) {
+      setAnalyticsError(err.message || "Could not load seller analytics.");
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [currentUser?.isLoggedIn]);
 
   React.useEffect(() => {
-    setIsMounted(true);
-  }, []);
+    if (!authLoading) {
+      loadAnalytics();
+    }
+  }, [authLoading, loadAnalytics, books.length, contextSales.length]);
 
-  // Filter books listed by the current seller
   const sellerBooks = useMemo(() => {
-    if (context?.userListings && Array.isArray(context.userListings) && context.userListings.length > 0) {
+    if (context?.userListings && Array.isArray(context.userListings)) {
       return context.userListings;
     }
-    const bookList = Array.isArray(books) ? books : [];
-    const userId = currentUser?._id || currentUser?.id;
-    const sellerName = currentUser?.name;
-    return bookList.filter((b) => {
-      const bSellerId = b.seller?._id || b.seller?.id || b.seller;
-      if (userId && bSellerId) {
-        return bSellerId === userId;
-      }
-      if (sellerName && b.seller?.name) {
-        return b.seller.name.toLowerCase() === sellerName.toLowerCase();
-      }
-      return false;
-    });
-  }, [books, currentUser, context?.userListings]);
+    return [];
+  }, [context?.userListings]);
 
-  // Statistics calculation for OVERVIEW (Requirement 11)
   const stats = useMemo(() => {
-    if (context?.sellerStats && (context.sellerStats.totalListings > 0 || context.sellerStats.totalEarnings > 0)) {
+    if (analytics?.stats) {
       return {
-        totalListed: context.sellerStats.totalListings,
-        totalSold: context.sellerStats.soldListings + context.sellerStats.totalSalesCount,
-        activeOrders: (Array.isArray(contextOrders) ? contextOrders : []).filter(
-          (o) => o.status !== "Delivered" && o.status !== "Completed" && o.status !== "Cancelled"
-        ).length,
-        totalEarnings: context.sellerStats.totalEarnings,
+        totalListed: analytics.stats.totalBooksListed ?? 0,
+        totalSold: analytics.stats.totalBooksSold ?? 0,
+        activeOrders: analytics.stats.pendingOrders ?? 0,
+        totalEarnings: analytics.stats.totalRevenue ?? 0,
       };
     }
-    const totalListed = sellerBooks.length;
-    const soldListingsCount = sellerBooks.filter((b) => b.status === "Sold" || b.status === "sold").length;
-
-    // Count orders from context
-    const allOrders = Array.isArray(contextOrders) && contextOrders.length > 0 ? contextOrders : [];
-    const activeOrdersCount = allOrders.filter(
-      (o) => o.status !== "Delivered" && o.status !== "Completed" && o.status !== "Cancelled"
-    ).length;
-    const completedOrders = allOrders.filter(
-      (o) => o.status === "Delivered" || o.status === "Completed"
-    );
-    const totalSold = soldListingsCount + completedOrders.length;
-
-    const soldBooksEarnings = sellerBooks
-      .filter((b) => b.status === "Sold" || b.status === "sold")
-      .reduce((sum, b) => sum + (Number(b.price) || 0), 0);
-    const completedOrdersEarnings = completedOrders.reduce(
-      (sum, o) => sum + (Number(o.price || o.totalPrice || o.amount) || 0),
-      0
-    );
-    const totalEarnings = soldBooksEarnings + completedOrdersEarnings;
-
+    const completedSales = contextSales.filter((s) => s.status === "completed");
     return {
-      totalListed,
-      totalSold,
-      activeOrders: activeOrdersCount,
-      totalEarnings,
+      totalListed: sellerBooks.length,
+      totalSold: completedSales.length,
+      activeOrders: contextSales.filter((s) =>
+        ["pending", "confirmed", "ready_for_pickup"].includes(s.status)
+      ).length,
+      totalEarnings: completedSales.reduce((sum, s) => sum + (Number(s.amount ?? s.price) || 0), 0),
     };
-  }, [sellerBooks, contextOrders, context?.sellerStats]);
+  }, [analytics, sellerBooks, contextSales]);
 
   // Add Book Form State (ADD NEW BOOK)
   const [newBookForm, setNewBookForm] = useState({
@@ -167,35 +147,38 @@ export default function SellerDashboardPage() {
     setNewBookForm((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handlePublishBook = (e) => {
+  const handlePublishBook = async (e) => {
     e.preventDefault();
-    if (!newBookForm.title.trim() || !newBookForm.author.trim() || !newBookForm.price) {
+    if (!newBookForm.title.trim() || !newBookForm.author.trim() || newBookForm.price === "") {
       showToast("Please fill in required fields (Title, Author, Price)", "info");
       return;
     }
 
-    addBook({
+    const res = await addBook({
       ...newBookForm,
+      ISBN: newBookForm.isbn || "",
+      availableForExchange: newBookForm.listingType === "Exchange",
       coverImage:
         newBookForm.coverImage.trim() ||
         "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
     });
 
-    // Reset form and switch to My Books
-    setNewBookForm({
-      title: "",
-      author: "",
-      isbn: "",
-      category: "Computer Science",
-      description: "",
-      price: "",
-      originalPrice: "",
-      condition: "Like New",
-      coverImage: "",
-      listingType: "Sell",
-    });
-
-    setActiveTab("my-books");
+    if (res?.success) {
+      setNewBookForm({
+        title: "",
+        author: "",
+        isbn: "",
+        category: "Computer Science",
+        description: "",
+        price: "",
+        originalPrice: "",
+        condition: "Like New",
+        coverImage: "",
+        listingType: "Sell",
+      });
+      await loadAnalytics();
+      setActiveTab("my-books");
+    }
   };
 
   // Edit Book Modal State
@@ -222,69 +205,54 @@ export default function SellerDashboardPage() {
     });
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingBook) return;
 
-    updateBook(editingBook.id, {
+    await updateBook(editingBook.id, {
       title: editFormData.title,
       price: Number(editFormData.price),
       originalPrice: Number(editFormData.originalPrice),
       condition: editFormData.condition,
-      status: editFormData.status,
+      status: String(editFormData.status).toLowerCase() === "sold" ? "sold" : "active",
       description: editFormData.description,
     });
 
     setEditingBook(null);
+    await loadAnalytics();
   };
 
-  // Orders derived from BookContext + sample fallback (Requirement 11)
+  // Real Seller Orders derived from MongoDB analytics + context sales
   const displayOrders = useMemo(() => {
-    if (Array.isArray(contextOrders) && contextOrders.length > 0) {
-      return contextOrders.map((ord) => ({
-        id: ord.id,
-        bookTitle: ord.bookTitle || ord.title || ord.bookName || "Campus Textbook",
-        buyerName: ord.buyerName || ord.buyer?.name || "Devansh Gupta",
-        buyerDept: ord.buyerDept || ord.buyer?.hostel || "DTU Student",
-        date: ord.orderDate || ord.date || "Today",
-        price: Number(ord.price || ord.totalPrice) || 450,
-        status: ord.status,
-        meetupLocation: ord.meetupLocation || "Central Library Fountain",
-      }));
+    const source =
+      Array.isArray(analytics?.recentOrders) && analytics.recentOrders.length > 0
+        ? analytics.recentOrders.map(normalizeOrderRecord)
+        : contextSales;
+    return (Array.isArray(source) ? source : []).map((ord) => ({
+      id: ord._id || ord.id,
+      bookTitle: ord.bookName || ord.title || ord.book?.title || "Campus Textbook",
+      buyerName: ord.buyerName || ord.buyer?.name || "Student Buyer",
+      buyerDept: ord.buyer?.department || ord.buyer?.university || "Campus Member",
+      date: ord.orderDate || "Recent",
+      price: Number(ord.amount ?? ord.totalPrice ?? ord.price) || 0,
+      status: (ord.status || "pending").toLowerCase(),
+      statusLabel: ord.statusLabel || ord.status,
+      meetupLocation: ord.meetupLocation || "Central University Library",
+    }));
+  }, [analytics, contextSales]);
+
+  const handleSellerOrderAction = async (orderId, nextStatus) => {
+    if (!updateOrderStatus) return;
+    setBusyOrderId(orderId);
+    try {
+      const res = await updateOrderStatus(orderId, nextStatus);
+      if (res?.success) {
+        await loadAnalytics();
+      }
+    } finally {
+      setBusyOrderId(null);
     }
-    return [
-      {
-        id: "ORD-9201",
-        bookTitle: "Clean Code: Agile Craftsmanship",
-        buyerName: "Devansh Gupta",
-        buyerDept: "Civil 2nd Year, DTU",
-        date: "14 Nov 2026, 2:30 PM",
-        price: 499,
-        status: "Ready for Handover",
-        meetupLocation: "Central Library Fountain",
-      },
-      {
-        id: "ORD-8812",
-        bookTitle: "Introduction to Algorithms (CLRS)",
-        buyerName: "Ananya Iyer",
-        buyerDept: "Economics 2nd Year",
-        date: "13 Nov 2026",
-        price: 650,
-        status: "Handover Scheduled",
-        meetupLocation: "North Canteen Bench #4",
-      },
-      {
-        id: "ORD-7619",
-        bookTitle: "Quantitative Aptitude (RS Aggarwal)",
-        buyerName: "Vikram Sengupta",
-        buyerDept: "Production Final Year",
-        date: "10 Nov 2026",
-        price: 340,
-        status: "Completed",
-        meetupLocation: "Main Gate Coffee Point",
-      },
-    ];
-  }, [contextOrders]);
+  };
 
   // Messages derived from BookContext (Requirement 9 & 10)
   const displayMessages = useMemo(() => {
@@ -388,7 +356,7 @@ export default function SellerDashboardPage() {
 
   // Sidebar Items
   const pendingExchangeCount = exchangeRequests.filter(
-    (r) => r.status === "Pending"
+    (r) => (r.status || "").toLowerCase() === "pending"
   ).length;
 
   const sidebarNavItems = [
@@ -656,104 +624,241 @@ export default function SellerDashboardPage() {
                 </div>
               </div>
 
-              {/* Sales Overview Chart (Using Recharts) */}
-              <div className="bg-white p-6 sm:p-8 rounded-3xl border border-stone-200/90 shadow-md space-y-4">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-bold text-stone-900">
-                      Sales & Earnings Overview (₹)
-                    </h2>
-                    <p className="text-xs text-stone-500">
-                      Monthly book sale performance across semester examination and admission periods.
-                    </p>
+              {/* Sales & Revenue Charts (Real MongoDB Analytics via Recharts) */}
+              {analyticsLoading && !analytics ? (
+                <div className="bg-white p-10 rounded-3xl border border-stone-200 text-center text-xs text-stone-500">
+                  Loading live sales analytics from MongoDB...
+                </div>
+              ) : analyticsError ? (
+                <div className="bg-white p-6 rounded-3xl border border-rose-200 text-center space-y-2">
+                  <p className="text-xs font-bold text-rose-700">{analyticsError}</p>
+                  <button
+                    type="button"
+                    onClick={loadAnalytics}
+                    className="px-4 py-1.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer"
+                  >
+                    Retry Analytics
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Monthly Sales Performance Over Time */}
+                    <div className="bg-white p-6 rounded-3xl border border-stone-200/90 shadow-md space-y-4">
+                      <div>
+                        <h2 className="text-lg font-bold text-stone-900">
+                          Monthly Sales Performance (₹)
+                        </h2>
+                        <p className="text-xs text-stone-500">
+                          Revenue calculated strictly from completed orders over time.
+                        </p>
+                      </div>
+
+                      {stats.totalSold === 0 ? (
+                        <div className="h-64 flex flex-col items-center justify-center text-center bg-stone-50 rounded-2xl border border-dashed border-stone-200 p-6 space-y-2">
+                          <TrendingUp className="w-8 h-8 text-stone-300" />
+                          <p className="text-xs font-bold text-stone-700">No completed sales yet</p>
+                          <p className="text-[11px] text-stone-500 max-w-xs">
+                            Complete campus handover orders to track monthly revenue trends here.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="h-64 w-full pt-2">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <AreaChart
+                              data={analytics?.monthlySales || []}
+                              margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+                            >
+                              <defs>
+                                <linearGradient id="colorEarnings" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="5%" stopColor="#10B981" stopOpacity={0.55} />
+                                  <stop offset="95%" stopColor="#10B981" stopOpacity={0.0} />
+                                </linearGradient>
+                              </defs>
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94A3B8" strokeOpacity={0.25} />
+                              <XAxis dataKey="month" stroke="#94A3B8" fontSize={11} tickLine={false} axisLine={false} />
+                              <YAxis
+                                stroke="#94A3B8"
+                                fontSize={11}
+                                tickLine={false}
+                                axisLine={false}
+                                tickFormatter={(value) => `₹${value}`}
+                              />
+                              <Tooltip
+                                formatter={(value, name) => [
+                                  name === "revenue" ? `₹${value}` : `${value} orders`,
+                                  name === "revenue" ? "Completed Revenue" : "Completed Sales",
+                                ]}
+                                contentStyle={{
+                                  backgroundColor: "#0F382C",
+                                  borderColor: "#D97706",
+                                  color: "#FFFFFF",
+                                  borderRadius: "12px",
+                                  fontSize: "12px",
+                                }}
+                              />
+                              <Area
+                                type="monotone"
+                                dataKey="revenue"
+                                stroke="#10B981"
+                                strokeWidth={3}
+                                fillOpacity={1}
+                                fill="url(#colorEarnings)"
+                              />
+                            </AreaChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Most Popular Books Bar Chart */}
+                    <div className="bg-white p-6 rounded-3xl border border-stone-200/90 shadow-md space-y-4">
+                      <div>
+                        <h2 className="text-lg font-bold text-stone-900">
+                          Most Popular Books
+                        </h2>
+                        <p className="text-xs text-stone-500">
+                          Top performing listings by revenue and buyer engagement.
+                        </p>
+                      </div>
+
+                      {!analytics?.popularBooks || analytics.popularBooks.length === 0 ? (
+                        <div className="h-64 flex flex-col items-center justify-center text-center bg-stone-50 rounded-2xl border border-dashed border-stone-200 p-6 space-y-2">
+                          <BookOpen className="w-8 h-8 text-stone-300" />
+                          <p className="text-xs font-bold text-stone-700">No book performance data yet</p>
+                          <p className="text-[11px] text-stone-500 max-w-xs">
+                            Once students order or review your listed textbooks, your top books appear here.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="h-64 w-full pt-2">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={analytics.popularBooks.map((b) => ({
+                                name:
+                                  b.title.length > 16 ? `${b.title.slice(0, 14)}…` : b.title,
+                                revenue: b.revenue,
+                                sales: b.salesCount,
+                              }))}
+                              margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#94A3B8" strokeOpacity={0.25} />
+                              <XAxis dataKey="name" stroke="#94A3B8" fontSize={10} tickLine={false} axisLine={false} />
+                              <YAxis
+                                stroke="#94A3B8"
+                                fontSize={11}
+                                tickLine={false}
+                                axisLine={false}
+                                tickFormatter={(value) => `₹${value}`}
+                              />
+                              <Tooltip
+                                contentStyle={{
+                                  backgroundColor: "#0F382C",
+                                  borderColor: "#D97706",
+                                  color: "#FFFFFF",
+                                  borderRadius: "12px",
+                                  fontSize: "12px",
+                                }}
+                              />
+                              <Bar dataKey="revenue" fill="#F59E0B" radius={[8, 8, 0, 0]} />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                    +34% vs Last Semester
-                  </span>
-                </div>
 
-                {/* Recharts Area Chart */}
-                <div className="h-72 w-full pt-4">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      data={salesChartData}
-                      margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                    >
-                      <defs>
-                        <linearGradient id="colorEarnings" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#0F382C" stopOpacity={0.6} />
-                          <stop offset="95%" stopColor="#0F382C" stopOpacity={0.0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                      <XAxis
-                        dataKey="month"
-                        stroke="#9CA3AF"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <YAxis
-                        stroke="#9CA3AF"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(value) => `₹${value}`}
-                      />
-                      <Tooltip
-                        formatter={(value) => [`₹${value}`, "Earnings"]}
-                        labelFormatter={(label) => `Month: ${label}`}
-                        contentStyle={{
-                          backgroundColor: "#0F382C",
-                          borderColor: "#D97706",
-                          color: "#FFFFFF",
-                          borderRadius: "12px",
-                          fontSize: "12px",
-                        }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="earnings"
-                        stroke="#0F382C"
-                        strokeWidth={3}
-                        fillOpacity={1}
-                        fill="url(#colorEarnings)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
+                  {/* Book-Wise Sales Performance Table */}
+                  <div className="bg-white p-6 rounded-3xl border border-stone-200/90 shadow-sm space-y-4">
+                    <h3 className="text-sm font-bold text-stone-900">
+                      Book-Wise Sales Performance
+                    </h3>
+                    {!analytics?.bookPerformance || analytics.bookPerformance.length === 0 ? (
+                      <p className="text-xs text-stone-500 py-4 text-center">
+                        List books to monitor per-book sales, ratings, and revenue.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-stone-50 text-stone-500 uppercase text-[10px] font-bold">
+                            <tr>
+                              <th className="px-4 py-2.5">Book Title</th>
+                              <th className="px-4 py-2.5">Price</th>
+                              <th className="px-4 py-2.5">Status</th>
+                              <th className="px-4 py-2.5">Sold</th>
+                              <th className="px-4 py-2.5">Pending</th>
+                              <th className="px-4 py-2.5 text-right">Completed Revenue</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-stone-100">
+                            {analytics.bookPerformance.map((bp) => (
+                              <tr key={bp.bookId}>
+                                <td className="px-4 py-2.5 font-bold text-stone-900">
+                                  <Link href={`/books/${bp.bookId}`} className="hover:underline">
+                                    {bp.title}
+                                  </Link>
+                                </td>
+                                <td className="px-4 py-2.5 text-stone-600">₹{bp.price}</td>
+                                <td className="px-4 py-2.5">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-100 text-stone-700 capitalize">
+                                    {bp.status}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-2.5 font-bold text-emerald-700">
+                                  {bp.salesCount}
+                                </td>
+                                <td className="px-4 py-2.5 font-bold text-amber-700">
+                                  {bp.pendingOrdersCount}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-extrabold text-[#0F382C]">
+                                  ₹{bp.revenue}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
 
-              {/* Recent Activity Quick Strip */}
+              {/* Recent Orders Quick Strip */}
               <div className="bg-white p-6 rounded-3xl border border-stone-200/90 shadow-sm space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-stone-100">
-                  <h3 className="text-sm font-bold text-stone-900">
-                    Recent Buyer Inquiries & Requests
-                  </h3>
+                  <h3 className="text-sm font-bold text-stone-900">Recent Buyer Orders</h3>
                   <button
                     type="button"
                     onClick={() => setActiveTab("orders")}
-                    className="text-xs font-bold text-amber-800 hover:underline"
+                    className="text-xs font-bold text-amber-800 hover:underline cursor-pointer"
                   >
-                    View All Orders →
+                    Manage All Orders →
                   </button>
                 </div>
 
-                <div className="divide-y divide-stone-100">
-                  {displayOrders.slice(0, 2).map((order) => (
-                    <div key={order.id} className="py-3 flex items-center justify-between gap-3 text-xs">
-                      <div>
-                        <p className="font-bold text-stone-900">{order.bookTitle}</p>
-                        <p className="text-stone-500 text-[11px]">
-                          Buyer: {order.buyerName} • Meetup: {order.meetupLocation}
-                        </p>
+                {displayOrders.length === 0 ? (
+                  <p className="text-xs text-stone-500 py-4 text-center">
+                    No buyer orders received yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-stone-100">
+                    {displayOrders.slice(0, 4).map((order) => (
+                      <div key={order.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+                        <div>
+                          <Link href={`/orders/${order.id}`} className="font-bold text-stone-900 hover:underline">
+                            {order.bookTitle}
+                          </Link>
+                          <p className="text-stone-500 text-[11px]">
+                            Buyer: {order.buyerName} • {order.statusLabel}
+                          </p>
+                        </div>
+                        <span className="font-extrabold text-[#0F382C] text-sm">
+                          ₹{order.price}
+                        </span>
                       </div>
-                      <span className="font-extrabold text-[#0F382C] text-sm">
-                        ₹{order.price}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1135,75 +1240,118 @@ export default function SellerDashboardPage() {
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
                 <h1 className="text-2xl font-extrabold text-[#0F382C]">
-                  Campus Orders ({displayOrders.length})
+                  Seller Orders ({displayOrders.length})
                 </h1>
                 <p className="text-xs text-stone-500">
-                  Track student buyers, meetup points, and mark orders fulfilled.
+                  Confirm buyer orders, mark ready for campus pickup, and complete handovers.
                 </p>
               </div>
 
-              <div className="space-y-3.5">
-                {displayOrders.map((ord) => (
-                  <div
-                    key={ord.id}
-                    className="bg-white rounded-2xl p-5 border border-stone-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-mono text-xs font-bold text-stone-400">
-                          {ord.id}
-                        </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            ord.status === "Completed" || ord.status === "Delivered"
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-amber-100 text-amber-900 animate-pulse"
-                          }`}
-                        >
-                          {ord.status === "Delivered" ? "Completed" : ord.status}
-                        </span>
+              {displayOrders.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 text-center border border-stone-200 space-y-2">
+                  <Package className="w-10 h-10 text-stone-300 mx-auto" />
+                  <p className="text-sm font-bold text-stone-800">No incoming orders yet</p>
+                  <p className="text-xs text-stone-500">
+                    When students purchase your active book listings, orders appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {displayOrders.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="bg-white rounded-2xl p-5 border border-stone-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-mono text-xs font-bold text-stone-500">
+                            ORD-{String(ord.id).slice(-6).toUpperCase()}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              ord.status === "completed"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : ord.status === "cancelled" || ord.status === "rejected"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-amber-100 text-amber-900"
+                            }`}
+                          >
+                            {ord.statusLabel}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-stone-900 text-base">
+                          {ord.bookTitle}
+                        </h3>
+                        <p className="text-xs text-stone-600 mt-0.5">
+                          Buyer: <strong>{ord.buyerName}</strong> ({ord.buyerDept})
+                        </p>
+                        <p className="text-xs text-stone-500 flex items-center gap-1 mt-1">
+                          <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>Meetup: {ord.meetupLocation}</span>
+                        </p>
                       </div>
-                      <h3 className="font-bold text-stone-900 text-base">
-                        {ord.bookTitle}
-                      </h3>
-                      <p className="text-xs text-stone-600 mt-0.5">
-                        Buyer: <strong>{ord.buyerName}</strong> ({ord.buyerDept})
-                      </p>
-                      <p className="text-xs text-stone-500 flex items-center gap-1 mt-1">
-                        <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span>Meetup Landmark: {ord.meetupLocation}</span>
-                      </p>
-                    </div>
 
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto gap-2">
-                      <span className="text-xl font-black text-[#0F382C]">
-                        ₹{ord.price}
-                      </span>
-                      {ord.status !== "Completed" && ord.status !== "Delivered" && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (updateOrderStatus) {
-                              updateOrderStatus(ord.id, "Delivered");
-                            }
-                            showToast(`Order ${ord.id} marked as Completed!`, "success");
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 text-xs font-bold"
-                        >
-                          Mark Completed
-                        </button>
-                      )}
+                      <div className="flex flex-col items-start sm:items-end gap-2 w-full sm:w-auto">
+                        <span className="text-xl font-black text-[#0F382C]">₹{ord.price}</span>
+                        <div className="flex flex-wrap gap-2">
+                          {ord.status === "pending" && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyOrderId === ord.id}
+                                onClick={() => handleSellerOrderAction(ord.id, "confirmed")}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyOrderId === ord.id}
+                                onClick={() => handleSellerOrderAction(ord.id, "rejected")}
+                                className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          {ord.status === "confirmed" && (
+                            <button
+                              type="button"
+                              disabled={busyOrderId === ord.id}
+                              onClick={() => handleSellerOrderAction(ord.id, "ready_for_pickup")}
+                              className="px-3 py-1.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Ready for Pickup
+                            </button>
+                          )}
+                          {ord.status === "ready_for_pickup" && (
+                            <button
+                              type="button"
+                              disabled={busyOrderId === ord.id}
+                              onClick={() => handleSellerOrderAction(ord.id, "completed")}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Mark Completed
+                            </button>
+                          )}
+                          <Link
+                            href={`/orders/${ord.id}`}
+                            className="px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-bold text-[#0F382C]"
+                          >
+                            Timeline
+                          </Link>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* TAB: EXCHANGE REQUESTS */}
           {activeTab === "exchange-requests" && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              {/* Header Card */}
               <div className="bg-white rounded-3xl p-6 border border-stone-200 shadow-md">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -1216,7 +1364,7 @@ export default function SellerDashboardPage() {
                       </h2>
                     </div>
                     <p className="text-xs text-stone-500 mt-1">
-                      Review, accept, or reject peer-to-peer textbook barter proposals from campus students.
+                      Accept, reject, or complete real book swap proposals.
                     </p>
                   </div>
 
@@ -1224,49 +1372,42 @@ export default function SellerDashboardPage() {
                     href="/exchange"
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F382C] bg-stone-100 hover:bg-stone-200 px-3.5 py-2 rounded-xl transition-all self-start sm:self-auto"
                   >
-                    <span>Browse Exchange Portal</span>
+                    <span>Open Exchange Portal</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </Link>
                 </div>
 
-                {/* Filter Pills */}
                 <div className="flex flex-wrap gap-2 mt-6 pt-5 border-t border-stone-100">
                   {[
-                    { id: "all", label: "All Requests", count: exchangeRequests.length },
+                    { id: "all", label: "All", count: exchangeRequests.length },
                     {
-                      id: "Pending",
+                      id: "pending",
                       label: "Pending",
-                      count: exchangeRequests.filter((r) => r.status === "Pending").length,
+                      count: exchangeRequests.filter((r) => (r.status || "").toLowerCase() === "pending").length,
                     },
                     {
-                      id: "Accepted",
+                      id: "accepted",
                       label: "Accepted",
-                      count: exchangeRequests.filter((r) => r.status === "Accepted").length,
+                      count: exchangeRequests.filter((r) => (r.status || "").toLowerCase() === "accepted").length,
                     },
                     {
-                      id: "Rejected",
-                      label: "Rejected",
-                      count: exchangeRequests.filter((r) => r.status === "Rejected").length,
+                      id: "completed",
+                      label: "Completed",
+                      count: exchangeRequests.filter((r) => (r.status || "").toLowerCase() === "completed").length,
                     },
                   ].map((filterTab) => (
                     <button
                       key={filterTab.id}
                       type="button"
                       onClick={() => setExchangeFilter(filterTab.id)}
-                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                         exchangeFilter === filterTab.id
-                          ? "bg-[#0F382C] text-white shadow-xs"
+                          ? "bg-[#0F382C] text-amber-300 shadow-xs"
                           : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                       }`}
                     >
                       <span>{filterTab.label}</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                          exchangeFilter === filterTab.id
-                            ? "bg-emerald-800 text-emerald-100"
-                            : "bg-stone-200 text-stone-600"
-                        }`}
-                      >
+                      <span className="text-[10px] px-1.5 rounded-full bg-black/10">
                         {filterTab.count}
                       </span>
                     </button>
@@ -1274,30 +1415,25 @@ export default function SellerDashboardPage() {
                 </div>
               </div>
 
-              {/* Requests List */}
               {(() => {
+                const currentUserId = currentUser?._id || currentUser?.id;
                 const filtered = exchangeRequests.filter((req) => {
                   if (exchangeFilter === "all") return true;
-                  return req.status === exchangeFilter;
+                  return (req.status || "").toLowerCase() === exchangeFilter;
                 });
 
                 if (filtered.length === 0) {
                   return (
-                    <div className="bg-white rounded-3xl p-12 text-center border border-dashed border-stone-300 shadow-xs">
-                      <div className="w-16 h-16 rounded-3xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3 shadow-inner">
-                        <ArrowLeftRight className="w-8 h-8" />
-                      </div>
+                    <div className="bg-white rounded-3xl p-12 text-center border border-dashed border-stone-300 shadow-xs space-y-3">
+                      <ArrowLeftRight className="w-10 h-10 text-amber-600 mx-auto" />
                       <h3 className="font-extrabold text-stone-800 text-lg">
-                        No {exchangeFilter !== "all" ? exchangeFilter.toLowerCase() : ""} exchange requests found
+                        No exchange requests found
                       </h3>
-                      <p className="text-xs text-stone-500 max-w-sm mx-auto mt-1 mb-5">
-                        Students can send swap requests directly from the Book Exchange portal when you list books for exchange.
-                      </p>
                       <Link
                         href="/exchange"
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs hover:bg-[#154d3d] transition-all shadow-md"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs"
                       >
-                        <span>Explore Books for Exchange</span>
+                        <span>Explore Exchange Portal</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>
@@ -1307,236 +1443,81 @@ export default function SellerDashboardPage() {
                 return (
                   <div className="space-y-4">
                     {filtered.map((req) => {
-                      const isPending = req.status === "Pending";
-                      const isAccepted = req.status === "Accepted";
-                      const isRejected = req.status === "Rejected";
+                      const status = (req.status || "pending").toLowerCase();
+                      const isReceiver =
+                        currentUserId &&
+                        String(req.receiver?._id || req.receiver) === String(currentUserId);
+                      const isRequester =
+                        currentUserId &&
+                        String(req.requester?._id || req.requester) === String(currentUserId);
 
                       return (
                         <div
-                          key={req.id}
-                          className="bg-white rounded-3xl p-6 border border-stone-200 shadow-md hover:shadow-lg transition-all space-y-5"
+                          key={req._id}
+                          className="bg-white rounded-3xl p-6 border border-stone-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4"
                         >
-                          {/* Card Header: ID, Date, Status */}
-                          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
-                            <div className="flex items-center gap-2.5">
-                              <span className="font-mono text-xs font-black px-2.5 py-1 rounded-lg bg-stone-100 text-stone-700">
-                                {req.id}
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-stone-100 text-stone-600">
+                                EXC-{String(req._id).slice(-6).toUpperCase()}
                               </span>
-                              <span className="text-xs text-stone-400">
-                                Received {req.date}
+                              <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                                {status}
                               </span>
                             </div>
-
-                            {/* Status Badge */}
-                            <div>
-                              {isPending && (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                                  <Clock className="w-3.5 h-3.5" />
-                                  <span>Pending Review</span>
-                                </span>
-                              )}
-                              {isAccepted && (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Exchange Accepted</span>
-                                </span>
-                              )}
-                              {isRejected && (
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                                  <X className="w-3.5 h-3.5" />
-                                  <span>Request Declined</span>
-                                </span>
-                              )}
-                            </div>
+                            <p className="font-bold text-sm text-stone-900">
+                              {req.requestedBook?.title || "Book"}
+                              {req.offeredBook ? ` ⇄ ${req.offeredBook.title}` : ""}
+                            </p>
+                            <p className="text-xs text-stone-500">
+                              {isReceiver ? `From: ${req.requester?.name}` : `To: ${req.receiver?.name}`}
+                              {req.message ? ` — "${req.message}"` : ""}
+                            </p>
                           </div>
 
-                          {/* Swap Comparison Box */}
-                          <div className="grid grid-cols-1 xl:grid-cols-11 gap-4 items-center bg-[#FAF8F4] p-4 rounded-2xl border border-stone-200/80">
-                            {/* Requested Book (from seller) */}
-                            <div className="xl:col-span-5 flex items-start gap-3">
-                              <img
-                                src={
-                                  req.requestedBook?.coverImage ||
-                                  "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=200"
-                                }
-                                alt={req.requestedBook?.title || "Requested Book"}
-                                className="w-16 h-22 object-cover rounded-xl shadow-xs border border-stone-200 shrink-0"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded-md">
-                                  Your Book Requested
-                                </span>
-                                <h4 className="font-bold text-stone-900 text-sm mt-1 leading-snug line-clamp-2">
-                                  {req.requestedBook?.title}
-                                </h4>
-                                <div className="flex items-center gap-2 mt-1">
-                                  <span className="text-[11px] text-stone-500">
-                                    Condition: <strong>{req.requestedBook?.condition || "Good"}</strong>
-                                  </span>
-                                </div>
-                                {req.requestedBook?.exchangePreference && (
-                                  <p className="text-[11px] text-stone-500 mt-1 line-clamp-1 italic">
-                                    Preferred: {req.requestedBook.exchangePreference}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Arrow Divider */}
-                            <div className="xl:col-span-1 flex justify-center py-2 xl:py-0">
-                              <div className="w-10 h-10 rounded-full bg-white border border-stone-200 flex items-center justify-center text-[#0F382C] shadow-xs">
-                                <ArrowLeftRight className="w-5 h-5" />
-                              </div>
-                            </div>
-
-                            {/* Offered Book (from requester) */}
-                            <div className="xl:col-span-5 flex items-start gap-3">
-                              <img
-                                src={
-                                  req.offeredBook?.coverImage ||
-                                  "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=200"
-                                }
-                                alt={req.offeredBook?.title || "Offered Book"}
-                                className="w-16 h-22 object-cover rounded-xl shadow-xs border border-stone-200 shrink-0"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
-                                  Book Offered In Return
-                                </span>
-                                <h4 className="font-bold text-stone-900 text-sm mt-1 leading-snug line-clamp-2">
-                                  {req.offeredBook?.title}
-                                </h4>
-                                <p className="text-xs text-stone-500 mt-0.5 line-clamp-1">
-                                  by {req.offeredBook?.author || "Author"}
-                                </p>
-                                <span className="inline-block text-[11px] text-stone-600 mt-1">
-                                  Condition: <strong>{req.offeredBook?.condition || "Good"}</strong>
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Requester Info & Message Note */}
-                          <div className="bg-stone-50 rounded-2xl p-4 border border-stone-200/70 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2.5">
-                                <img
-                                  src={
-                                    req.senderAvatar ||
-                                    "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=120"
-                                  }
-                                  alt={req.senderName}
-                                  className="w-8 h-8 rounded-full object-cover border border-stone-200"
-                                />
-                                <div>
-                                  <p className="font-bold text-xs text-stone-900">
-                                    {req.senderName}
-                                  </p>
-                                  <p className="text-[11px] text-stone-500">
-                                    {req.senderDept} • {req.senderCollege}
-                                  </p>
-                                </div>
-                              </div>
-
-                              {req.meetupLocation && (
-                                <div className="flex items-center gap-1.5 text-xs text-stone-600 bg-white px-2.5 py-1 rounded-lg border border-stone-200">
-                                  <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                  <span>{req.meetupLocation}</span>
-                                </div>
-                              )}
-                            </div>
-
-                            {req.message && (
-                              <div className="text-xs text-stone-700 bg-white p-3 rounded-xl border border-stone-200 italic">
-                                &ldquo;{req.message}&rdquo;
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Action Buttons */}
-                          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                            <div className="text-xs text-stone-500">
-                              {isPending && (
-                                <span>No money exchanged • Free campus barter</span>
-                              )}
-                              {isAccepted && (
-                                <span className="text-emerald-700 font-medium">
-                                  Ready for campus exchange meetup!
-                                </span>
-                              )}
-                              {isRejected && (
-                                <span className="text-stone-400">
-                                  Request was declined.
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              {isPending && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (updateExchangeRequestStatus) {
-                                        updateExchangeRequestStatus(req.id, "Rejected");
-                                      }
-                                    }}
-                                    className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 hover:bg-stone-100 text-xs font-bold transition-all"
-                                  >
-                                    Decline Request
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (updateExchangeRequestStatus) {
-                                        updateExchangeRequestStatus(req.id, "Accepted");
-                                      }
-                                    }}
-                                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5"
-                                  >
-                                    <CheckCircle2 className="w-4 h-4" />
-                                    <span>Accept Exchange</span>
-                                  </button>
-                                </>
-                              )}
-
-                              {isAccepted && (
-                                <>
-                                  <Link
-                                    href="/messages"
-                                    className="px-4 py-2 rounded-xl bg-[#0F382C] text-amber-300 hover:bg-[#154d3d] text-xs font-bold shadow-xs transition-all flex items-center gap-1.5"
-                                  >
-                                    <MessageSquare className="w-3.5 h-3.5" />
-                                    <span>Message {req.senderName.split(" ")[0]}</span>
-                                  </Link>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (updateExchangeRequestStatus) {
-                                        updateExchangeRequestStatus(req.id, "Rejected");
-                                      }
-                                    }}
-                                    className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium transition-all"
-                                  >
-                                    Cancel Deal
-                                  </button>
-                                </>
-                              )}
-
-                              {isRejected && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isReceiver && status === "pending" && (
+                              <>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    if (updateExchangeRequestStatus) {
-                                      updateExchangeRequestStatus(req.id, "Accepted");
-                                    }
-                                  }}
-                                  className="px-3.5 py-2 rounded-xl border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-xs font-bold transition-all"
+                                  onClick={() => updateExchangeRequestStatus?.(req._id, "accepted")}
+                                  className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
                                 >
-                                  Reconsider & Accept
+                                  Accept
                                 </button>
-                              )}
-                            </div>
+                                <button
+                                  type="button"
+                                  onClick={() => updateExchangeRequestStatus?.(req._id, "rejected")}
+                                  className="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer"
+                                >
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                            {isRequester && status === "pending" && (
+                              <button
+                                type="button"
+                                onClick={() => updateExchangeRequestStatus?.(req._id, "cancelled")}
+                                className="px-3.5 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                            {status === "accepted" && (isReceiver || isRequester) && (
+                              <button
+                                type="button"
+                                onClick={() => updateExchangeRequestStatus?.(req._id, "completed")}
+                                className="px-3.5 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer"
+                              >
+                                Mark Completed
+                              </button>
+                            )}
+                            <Link
+                              href={`/exchange/${req._id}`}
+                              className="px-3.5 py-2 rounded-xl border border-stone-200 text-xs font-bold text-[#0F382C]"
+                            >
+                              Details →
+                            </Link>
                           </div>
                         </div>
                       );

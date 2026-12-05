@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -15,19 +15,50 @@ import {
   Barcode,
   ShieldCheck,
   MessageSquare,
-  Sparkles,
   Share2,
-  Calendar,
   BookOpen,
-  Send,
   X,
   CreditCard,
   Building2,
-  Award,
+  AlertCircle,
+  Loader2,
+  Edit3,
+  Trash2,
+  Send,
+  Images,
+  ExternalLink,
 } from "lucide-react";
-import { getBookById, featuredBooksData } from "@/data/booksData";
-import { useBookContext } from "@/context/BookContext";
+import { booksAPI, reviewsAPI } from "@/lib/api";
+import { useBookContext, normalizeBookRecord } from "@/context/BookContext";
 import BookCard from "@/components/BookCard";
+
+function StarRow({ value, size = "w-4 h-4", interactive = false, onSelect }) {
+  return (
+    <div className="inline-flex items-center gap-1">
+      {[1, 2, 3, 4, 5].map((star) => {
+        const filled = star <= Math.round(value);
+        return (
+          <button
+            key={star}
+            type="button"
+            disabled={!interactive}
+            onClick={() => interactive && onSelect?.(star)}
+            className={`${
+              interactive ? "cursor-pointer hover:scale-110 transition-transform p-0.5" : "cursor-default"
+            }`}
+            aria-label={interactive ? `Rate ${star} stars` : undefined}
+          >
+            <Star
+              className={`${size} ${
+                filled ? "fill-amber-400 text-amber-400" : "text-stone-300 dark:text-slate-600"
+              }`}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function BookDetailPage() {
   const params = useParams();
@@ -35,28 +66,126 @@ export default function BookDetailPage() {
   const bookId = params?.id;
 
   const {
-    books,
     addToCart,
     toggleWishlist,
     isWishlisted,
-    setIsCartOpen,
     showToast,
-    addOrder,
-    sendMessageToSeller,
+    createOrder,
+    createExchangeRequest,
+    userListings,
     currentUser,
   } = useBookContext();
 
-  const book = books.find((b) => b.id === bookId) || getBookById(bookId);
+  const [book, setBook] = useState(null);
+  const [relatedBooks, setRelatedBooks] = useState([]);
+  const [selectedImageIdx, setSelectedImageIdx] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [buyingNow, setBuyingNow] = useState(false);
 
-  // Contact Seller Chat Modal State
-  const [isContactModalOpen, setIsContactModalOpen] = useState(false);
-  const [chatMessage, setChatMessage] = useState(
-    `Hi ${book?.seller?.name || "Seller"}, I'm interested in buying "${book?.title}". Is it still available for campus pickup?`
-  );
-  const [messageSent, setMessageSent] = useState(false);
-  const [createdConvId, setCreatedConvId] = useState(null);
+  // Reviews state
+  const [reviews, setReviews] = useState([]);
+  const [ratingSummary, setRatingSummary] = useState({
+    averageRating: 0,
+    reviewCount: 0,
+    distribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+  });
+  const [eligibility, setEligibility] = useState({
+    hasCompletedOrder: false,
+    alreadyReviewed: false,
+    canReview: false,
+    existingReview: null,
+  });
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [editingReviewId, setEditingReviewId] = useState(null);
+  const [submittingReview, setSubmittingReview] = useState(false);
 
-  if (!book) {
+  // Quick Exchange Modal state
+  const [isExchangeModalOpen, setIsExchangeModalOpen] = useState(false);
+  const [offeredBookId, setOfferedBookId] = useState("");
+  const [exchangeMessage, setExchangeMessage] = useState("");
+  const [submittingExchange, setSubmittingExchange] = useState(false);
+
+  const loadBookDetails = useCallback(async () => {
+    if (!bookId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [bookRes, reviewsRes] = await Promise.all([
+        booksAPI.getById(bookId),
+        reviewsAPI.getForBook(bookId).catch(() => null),
+      ]);
+
+      const rawBook = bookRes?.book || bookRes?.data;
+      if (!rawBook) {
+        setError("Book listing not found.");
+        setBook(null);
+        return;
+      }
+
+      const normalized = normalizeBookRecord(rawBook);
+      setBook(normalized);
+      setSelectedImageIdx(0);
+      setRelatedBooks(
+        Array.isArray(bookRes?.relatedBooks)
+          ? bookRes.relatedBooks.map(normalizeBookRecord).filter(Boolean)
+          : []
+      );
+
+      if (reviewsRes) {
+        setReviews(Array.isArray(reviewsRes.reviews) ? reviewsRes.reviews : []);
+        if (reviewsRes.summary) setRatingSummary(reviewsRes.summary);
+      }
+    } catch (err) {
+      setError(err.message || "Failed to load book details.");
+      setBook(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [bookId]);
+
+  const loadEligibility = useCallback(async () => {
+    if (!bookId || !currentUser?.isLoggedIn) {
+      setEligibility({
+        hasCompletedOrder: false,
+        alreadyReviewed: false,
+        canReview: false,
+        existingReview: null,
+      });
+      return;
+    }
+    try {
+      const res = await reviewsAPI.checkEligibility(bookId);
+      setEligibility({
+        hasCompletedOrder: Boolean(res?.hasCompletedOrder),
+        alreadyReviewed: Boolean(res?.alreadyReviewed),
+        canReview: Boolean(res?.canReview),
+        existingReview: res?.existingReview || null,
+      });
+    } catch {
+      // ignore eligibility fetch failure
+    }
+  }, [bookId, currentUser?.isLoggedIn]);
+
+  useEffect(() => {
+    loadBookDetails();
+  }, [loadBookDetails]);
+
+  useEffect(() => {
+    loadEligibility();
+  }, [loadEligibility]);
+
+  if (loading) {
+    return (
+      <div className="min-h-[65vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-9 h-9 text-[#0F382C] animate-spin" />
+        <p className="text-xs font-semibold text-stone-500">Loading book details...</p>
+      </div>
+    );
+  }
+
+  if (error || !book) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
         <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center mx-auto">
@@ -64,7 +193,7 @@ export default function BookDetailPage() {
         </div>
         <h1 className="text-2xl font-bold text-stone-900">Book Not Found</h1>
         <p className="text-sm text-stone-500 max-w-md mx-auto">
-          The requested book listing might have been exchanged or removed by the student seller.
+          {error || "The requested book listing might have been exchanged or removed by the seller."}
         </p>
         <Link
           href="/books"
@@ -77,10 +206,24 @@ export default function BookDetailPage() {
     );
   }
 
+  const galleryImages = book.images?.length > 0 ? book.images : [book.coverImage];
+  const activeImage = galleryImages[selectedImageIdx] || book.coverImage;
+  const isSold = book.status === "sold";
+  const currentUserId = currentUser?._id || currentUser?.id;
+  const sellerId = book.seller?._id || book.seller?.id || book.seller;
+  const isOwner = Boolean(currentUserId && sellerId && String(currentUserId) === String(sellerId));
   const wishlisted = isWishlisted(book.id);
 
-  // Condition styling
+  const myActiveOfferBooks = (Array.isArray(userListings) ? userListings : []).filter(
+    (b) => b.status === "active" && (b._id || b.id) !== book.id
+  );
+
   const conditionStyles = {
+    New: {
+      bg: "bg-teal-50 text-teal-800 border-teal-300",
+      dot: "bg-teal-500",
+      description: "Brand new unopened copy with crisp pages and untouched binding.",
+    },
     "Like New": {
       bg: "bg-emerald-50 text-emerald-800 border-emerald-300",
       dot: "bg-emerald-500",
@@ -89,64 +232,109 @@ export default function BookDetailPage() {
     Good: {
       bg: "bg-amber-50 text-amber-900 border-amber-300",
       dot: "bg-amber-500",
-      description: "Intact spine and complete chapters. May contain light study highlights or marginal notes.",
+      description: "Intact spine and complete chapters. May contain light study highlights or notes.",
     },
     Acceptable: {
       bg: "bg-sky-50 text-sky-800 border-sky-300",
       dot: "bg-sky-500",
-      description: "Readable condition with spine creasing, all syllabus problem sets and text fully readable.",
+      description: "Readable condition with spine creasing; all syllabus chapters fully intact.",
     },
   };
+  const conditionInfo = conditionStyles[book.condition] || conditionStyles.Good;
 
-  const conditionInfo = conditionStyles[book.condition] || conditionStyles["Good"];
-
-  // Related books from same category
-  const relatedBooks = featuredBooksData
-    .filter((b) => b.id !== book.id && b.category === book.category)
-    .slice(0, 3);
-
-  const handleBuyNow = () => {
-    if (addOrder) {
-      const newOrd = addOrder({
-        bookId: book.id,
-        title: book.title,
-        author: book.author,
-        coverImage: book.coverImage,
-        sellerName: book.seller?.name || "Campus Seller",
-        sellerCollege: book.seller?.college || "Delhi Technological University (DTU)",
-        sellerDept: book.seller?.department || "CSE",
-        sellerPhone: "+91 98765 43210",
-        price: book.price,
-        originalPrice: book.originalPrice,
-        meetupLocation: book.seller?.meetupLocation || "Central Library Fountain",
-      });
-      router.push(`/orders/${newOrd.id}`);
-    } else {
-      addToCart(book);
-      router.push("/cart");
+  const handleBuyNow = async () => {
+    if (isSold || isOwner) return;
+    setBuyingNow(true);
+    try {
+      const res = await createOrder(book.id, book.meetupLocation);
+      if (res?.success && res.order?.id) {
+        router.push(`/orders/${res.order.id}`);
+      }
+    } finally {
+      setBuyingNow(false);
     }
   };
 
-  const handleSendMessage = (e) => {
+  const handleOpenExchange = () => {
+    setOfferedBookId(myActiveOfferBooks[0]?.id || "");
+    setExchangeMessage(
+      `Hi ${book.seller?.name || "there"}! I would like to exchange for "${book.title}".`
+    );
+    setIsExchangeModalOpen(true);
+  };
+
+  const handleSubmitExchange = async (e) => {
     e.preventDefault();
-    if (chatMessage.trim()) {
-      let convId = null;
-      if (sendMessageToSeller) {
-        convId = sendMessageToSeller({
-          seller: book.seller,
-          book: {
-            id: book.id,
-            title: book.title,
-            price: book.price,
-            condition: book.condition,
-            coverImage: book.coverImage,
-          },
-          message: chatMessage.trim(),
-          buyer: currentUser,
-        });
-        setCreatedConvId(convId);
+    setSubmittingExchange(true);
+    try {
+      const res = await createExchangeRequest({
+        requestedBookId: book.id,
+        offeredBookId: offeredBookId || undefined,
+        message: exchangeMessage,
+      });
+      if (res?.success) {
+        setIsExchangeModalOpen(false);
+        if (res.exchange?._id) {
+          router.push(`/exchange/${res.exchange._id}`);
+        }
       }
-      setMessageSent(true);
+    } finally {
+      setSubmittingExchange(false);
+    }
+  };
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    if (!reviewComment.trim() || reviewComment.trim().length < 3) {
+      showToast("Please write at least 3 characters for your review.", "info");
+      return;
+    }
+
+    setSubmittingReview(true);
+    try {
+      if (editingReviewId) {
+        await reviewsAPI.update(editingReviewId, {
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+        });
+        showToast("Your review has been updated!", "success");
+      } else {
+        await reviewsAPI.create({
+          bookId: book.id,
+          rating: reviewRating,
+          comment: reviewComment.trim(),
+        });
+        showToast("Thank you for reviewing this book!", "success");
+      }
+      setEditingReviewId(null);
+      setReviewComment("");
+      setReviewRating(5);
+      await Promise.all([loadBookDetails(), loadEligibility()]);
+    } catch (err) {
+      showToast(err.message || "Could not submit review", "error");
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
+
+  const handleStartEditReview = (rev) => {
+    setEditingReviewId(rev._id);
+    setReviewRating(rev.rating);
+    setReviewComment(rev.comment);
+  };
+
+  const handleDeleteReview = async (revId) => {
+    try {
+      await reviewsAPI.delete(revId);
+      showToast("Review deleted.", "info");
+      if (editingReviewId === revId) {
+        setEditingReviewId(null);
+        setReviewComment("");
+        setReviewRating(5);
+      }
+      await Promise.all([loadBookDetails(), loadEligibility()]);
+    } catch (err) {
+      showToast(err.message || "Failed to delete review", "error");
     }
   };
 
@@ -159,7 +347,7 @@ export default function BookDetailPage() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
-      {/* A. Breadcrumb Navigation */}
+      {/* Breadcrumb */}
       <nav className="flex items-center gap-2 text-xs text-stone-500 flex-wrap">
         <Link href="/" className="hover:text-stone-900 transition-colors">
           Home
@@ -169,32 +357,61 @@ export default function BookDetailPage() {
           Books
         </Link>
         <span>/</span>
-        <span className="text-amber-800 font-semibold">{book.category}</span>
+        <Link
+          href={`/books?cat=${encodeURIComponent(book.category || "")}`}
+          className="text-amber-800 font-semibold hover:underline"
+        >
+          {book.category}
+        </Link>
         <span>/</span>
-        <span className="text-stone-900 font-semibold truncate max-w-[200px] sm:max-w-xs">
+        <span className="text-stone-900 font-semibold truncate max-w-[220px] sm:max-w-xs">
           {book.title}
         </span>
       </nav>
 
-      {/* Main Container: Two-column balanced layout on desktop, clean single-column on mobile */}
+      {/* Sold / Unavailable Warning Banner */}
+      {isSold && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <AlertCircle className="w-6 h-6 text-rose-600 shrink-0" />
+            <div>
+              <h2 className="text-sm font-extrabold text-rose-900">
+                This Book Is Already Sold / Unavailable
+              </h2>
+              <p className="text-xs text-rose-700">
+                Purchasing, cart addition, and exchange proposals are disabled for sold listings.
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/books?cat=${encodeURIComponent(book.category || "")}`}
+            className="px-4 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold shrink-0 self-start sm:self-auto"
+          >
+            Browse Similar Books
+          </Link>
+        </div>
+      )}
+
+      {/* Main Details Container */}
       <div className="bg-white rounded-3xl p-6 sm:p-10 border border-stone-200/90 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
-        
-        {/* =========================================================================
-            B. LEFT COLUMN: BOOK IMAGE & CONDITION SPECIFICATIONS
-           ========================================================================= */}
-        <div className="lg:col-span-5 flex flex-col items-center w-full">
-          {/* Main Book Cover with spine effect and responsive aspect ratio */}
+        {/* LEFT: Multi-image Gallery */}
+        <div className="lg:col-span-5 flex flex-col items-center w-full space-y-4">
           <div className="relative w-full max-w-sm aspect-[3/4] rounded-2xl overflow-hidden shadow-xl border-4 border-stone-100 bg-stone-100 group">
-            {/* Spine Effect */}
             <div className="absolute top-0 bottom-0 left-0 w-4 bg-gradient-to-r from-stone-900/40 via-stone-900/10 to-transparent z-10 pointer-events-none" />
 
             <img
-              src={book.coverImage}
+              src={activeImage}
               alt={book.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${
+                isSold ? "grayscale-[40%] opacity-80" : ""
+              }`}
+              onError={(e) => {
+                e.currentTarget.src =
+                  "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600";
+              }}
             />
 
-            {/* Badges on cover */}
+            {/* Status & Condition Badges */}
             <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
               <span
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border backdrop-blur-md shadow-xs ${conditionInfo.bg}`}
@@ -203,365 +420,593 @@ export default function BookDetailPage() {
                 {book.condition}
               </span>
 
-              {book.availableForExchange && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0F382C] text-amber-300 shadow-xs">
-                  <Repeat className="w-3.5 h-3.5" /> Open for Barter Swap
+              {isSold ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-600 text-white shadow-xs">
+                  Sold / Unavailable
                 </span>
+              ) : (
+                book.availableForExchange && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#0F382C] text-amber-300 shadow-xs">
+                    <Repeat className="w-3.5 h-3.5" /> Open for Exchange
+                  </span>
+                )
               )}
             </div>
 
-            {/* Wishlist Button on Cover */}
+            {/* Wishlist Toggle */}
             <button
               type="button"
               onClick={() => toggleWishlist(book)}
               aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
-              className={`absolute top-4 right-4 z-20 p-2.5 rounded-full backdrop-blur-md shadow-md transition-all ${
+              className={`absolute top-4 right-4 z-20 p-2.5 rounded-full backdrop-blur-md shadow-md transition-all cursor-pointer ${
                 wishlisted
                   ? "bg-rose-50 text-rose-600 scale-110"
                   : "bg-white/90 text-stone-400 hover:text-rose-500 hover:bg-white"
               }`}
             >
               <Heart
-                className={`w-5 h-5 ${
-                  wishlisted ? "fill-rose-500 stroke-rose-500" : ""
-                }`}
+                className={`w-5 h-5 ${wishlisted ? "fill-rose-500 stroke-rose-500" : ""}`}
               />
             </button>
           </div>
 
-          {/* Condition Inspection Box */}
-          <div className="w-full max-w-sm mt-6 p-4 rounded-2xl bg-stone-50 border border-stone-200/80 text-xs space-y-2">
+          {/* Gallery Thumbnails */}
+          {galleryImages.length > 1 && (
+            <div className="w-full max-w-sm space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-stone-500">
+                <Images className="w-3.5 h-3.5 text-amber-600" />
+                <span>Book Photos ({galleryImages.length})</span>
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {galleryImages.map((imgUrl, idx) => (
+                  <button
+                    key={`${imgUrl}-${idx}`}
+                    type="button"
+                    onClick={() => setSelectedImageIdx(idx)}
+                    className={`w-16 h-20 rounded-xl overflow-hidden border-2 shrink-0 transition-all cursor-pointer ${
+                      selectedImageIdx === idx
+                        ? "border-[#0F382C] ring-2 ring-amber-400/50 scale-105"
+                        : "border-stone-200 opacity-75 hover:opacity-100"
+                    }`}
+                  >
+                    <img src={imgUrl} alt={`${book.title} view ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Inspection Info Box */}
+          <div className="w-full max-w-sm p-4 rounded-2xl bg-stone-50 border border-stone-200/80 text-xs space-y-2">
             <div className="flex items-center gap-2 font-bold text-stone-900">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Campus Handover Guarantee</span>
             </div>
-            <p className="text-stone-600 leading-relaxed">
-              {conditionInfo.description}
-            </p>
-            <p className="text-[11px] text-stone-500 pt-2 border-t border-stone-200/70">
-              Inspect physical pages at your campus meetup spot before completing payment.
-            </p>
+            <p className="text-stone-600 leading-relaxed">{conditionInfo.description}</p>
           </div>
         </div>
 
-        {/* =========================================================================
-            B & C & D. RIGHT COLUMN: DETAILS, SELLER INFO & ACTIONS
-           ========================================================================= */}
+        {/* RIGHT: Metadata, Description, Seller Card, Purchase & Exchange */}
         <div className="lg:col-span-7 flex flex-col space-y-6 w-full">
-          
-          {/* Header Strip: Category & Share/Rating */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-stone-100">
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-3 py-1 rounded-lg">
-              {book.category}
-            </span>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleShare}
-                className="flex items-center gap-1.5 text-xs font-semibold text-stone-500 hover:text-stone-900 transition-colors p-1 rounded-md"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share</span>
-              </button>
-              <div className="flex items-center gap-1 text-xs font-bold text-stone-800 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                <span>{book.rating}</span>
-                <span className="text-stone-400 font-normal">
-                  ({book.reviewCount} reviews)
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md">
+                  {book.category}
                 </span>
+                {book.edition && (
+                  <span className="text-xs font-semibold text-stone-600 bg-stone-100 px-2.5 py-1 rounded-md">
+                    {book.edition}
+                  </span>
+                )}
               </div>
-            </div>
-          </div>
 
-          {/* Title & Author */}
-          <div className="space-y-1.5">
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-stone-900 tracking-tight leading-tight">
-              {book.title}
-            </h1>
-            <p className="text-sm sm:text-base text-stone-600">
-              by <strong className="text-stone-900 font-semibold">{book.author}</strong>{" "}
-              {book.edition && (
-                <>
-                  <span className="text-stone-300 mx-1.5">•</span>
-                  <span className="text-stone-500">{book.edition}</span>
-                </>
-              )}
-            </p>
-          </div>
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-stone-900 leading-tight">
+                {book.title}
+              </h1>
 
-          {/* ISBN & Edition Chips */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200/80 text-xs text-stone-700 font-mono">
-              <Barcode className="w-4 h-4 text-stone-500 shrink-0" />
-              <span>
-                ISBN: <strong>{book.isbn}</strong>
-              </span>
-            </div>
-            <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-xs text-emerald-800 font-semibold">
-              Verified Syllabus Edition
-            </div>
-          </div>
-
-          {/* Price Section */}
-          <div className="p-5 rounded-2xl bg-[#FAF8F4] border border-stone-200/90 space-y-1">
-            <div className="flex items-baseline gap-3 flex-wrap">
-              <span className="text-3xl sm:text-4xl font-black text-[#0F382C]">
-                ₹{book.price}
-              </span>
-              <span className="text-base text-stone-400 line-through">
-                ₹{book.originalPrice}
-              </span>
-              <span className="text-xs font-extrabold text-amber-900 bg-amber-200/90 px-2.5 py-0.5 rounded-full">
-                {book.discount}
-              </span>
-            </div>
-            <p className="text-xs text-stone-500">
-              Direct student price. You save ₹{book.originalPrice - book.price} vs. brand new bookshop retail.
-            </p>
-          </div>
-
-          {/* Description and Seller Notes */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              Book Description & Notes
-            </h3>
-            <p className="text-sm text-stone-700 leading-relaxed">
-              {book.description}
-            </p>
-          </div>
-
-          {/* Exchange Wishlist Banner if available */}
-          {book.availableForExchange && (
-            <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs space-y-1">
-              <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                <Repeat className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Student is Open for Free Book-for-Book Exchange</span>
-              </div>
-              <p className="text-stone-700">
-                Wanted in return:{" "}
-                <strong className="text-stone-900">{book.exchangeWishlist}</strong>
+              <p className="text-sm sm:text-base text-stone-600">
+                by <strong className="text-stone-900">{book.author}</strong>
               </p>
-            </div>
-          )}
 
-          {/* C. SELLER INFORMATION SECTION */}
-          <div className="p-5 rounded-2xl bg-stone-50/70 border border-stone-200 space-y-3.5">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              Seller Profile & Campus Location
-            </h3>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#0F382C] text-amber-300 font-bold flex items-center justify-center text-sm shadow-xs shrink-0">
-                  {book?.seller?.name ? book.seller.name.charAt(0) : "S"}
+              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-stone-500">
+                <div className="flex items-center gap-1.5">
+                  <StarRow value={ratingSummary.averageRating || book.averageRating || 0} />
+                  <span className="font-bold text-stone-800">
+                    {(ratingSummary.averageRating || 0).toFixed(1)}
+                  </span>
+                  <span>
+                    ({ratingSummary.reviewCount}{" "}
+                    {ratingSummary.reviewCount === 1 ? "review" : "reviews"})
+                  </span>
                 </div>
-                <div className="min-w-0">
-                  <h4 className="font-bold text-stone-900 text-sm truncate">
-                    {book?.seller?.name || "Campus Seller"}
-                  </h4>
-                  <p className="text-xs text-stone-500 truncate">
-                    {book?.seller?.department || book?.seller?.university || "Campus Department"}
-                    {book?.seller?.college ? ` • ${book.seller.college}` : ""}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1">
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                  ★ {book?.seller?.rating || "4.8"} Rating
-                </span>
-                <span className="text-[11px] text-stone-400">
-                  {book?.seller?.dealsCompleted || "12"} completed transactions
-                </span>
+                {book.isbn && (
+                  <span className="inline-flex items-center gap-1 font-mono bg-stone-100 px-2 py-0.5 rounded">
+                    <Barcode className="w-3.5 h-3.5 text-stone-400" />
+                    ISBN: {book.isbn}
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Meetup Spot */}
-            <div className="pt-2.5 border-t border-stone-200/70 flex items-center gap-2 text-xs text-stone-700">
-              <MapPin className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                Meetup Location: <strong className="text-stone-900">{book?.seller?.meetupLocation || "Central Library Entrance"}</strong>
-              </span>
-            </div>
-          </div>
-
-          {/* D. ACTION SECTION */}
-          <div className="pt-4 border-t border-stone-100 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Buy Now Button */}
-              <button
-                type="button"
-                onClick={handleBuyNow}
-                className="flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-stone-950 font-bold text-sm shadow-md transition-all cursor-pointer"
-              >
-                <CreditCard className="w-4 h-4" />
-                <span>Buy Now (₹{book.price})</span>
-              </button>
-
-              {/* Add to Cart Button */}
-              <button
-                type="button"
-                onClick={() => {
-                  addToCart(book);
-                  setIsCartOpen(true);
-                }}
-                className="flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] active:scale-[0.98] text-amber-300 font-bold text-sm shadow-md transition-all cursor-pointer"
-              >
-                <ShoppingCart className="w-4 h-4 text-amber-400" />
-                <span>Add to Cart</span>
-              </button>
-            </div>
-
-            {/* Contact Seller Button */}
             <button
               type="button"
-              onClick={() => setIsContactModalOpen(true)}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border-2 border-[#0F382C] text-[#0F382C] hover:bg-[#0F382C] hover:text-amber-300 font-bold text-xs sm:text-sm transition-colors shadow-xs cursor-pointer"
+              onClick={handleShare}
+              className="p-2.5 rounded-xl border border-stone-200 text-stone-500 hover:text-stone-900 hover:bg-stone-50 transition-colors cursor-pointer shrink-0"
+              title="Share listing"
             >
-              <MessageSquare className="w-4 h-4" />
-              <span>Contact Seller / Propose Exchange</span>
+              <Share2 className="w-4 h-4" />
             </button>
           </div>
 
-        </div>
-      </div>
-
-      {/* Related Books Section */}
-      {relatedBooks.length > 0 && (
-        <div className="space-y-4 pt-6">
-          <div className="flex items-center justify-between">
+          {/* Pricing Box */}
+          <div className="p-5 rounded-2xl bg-[#FAF8F4] border border-stone-200/80 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-2xl font-bold text-[#0F382C]">
-                Other Books in {book.category}
-              </h2>
-              <p className="text-xs text-stone-500">
-                Explore related reference books and notes from other students
+              <div className="flex items-baseline gap-3">
+                <span className="text-3xl sm:text-4xl font-black text-[#0F382C]">
+                  ₹{book.price}
+                </span>
+                {book.originalPrice > book.price && (
+                  <>
+                    <span className="text-base text-stone-400 line-through">
+                      ₹{book.originalPrice}
+                    </span>
+                    <span className="text-xs font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                      {book.discount}
+                    </span>
+                  </>
+                )}
+              </div>
+              <p className="text-xs text-stone-500 mt-1 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                <span>Meetup spot: {book.meetupLocation || "Central University Library"}</span>
               </p>
             </div>
-            <Link
-              href="/books"
-              className="text-xs font-bold text-amber-800 hover:underline"
-            >
-              View Full Catalog →
-            </Link>
+
+            {book.availableForExchange && (
+              <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs max-w-xs">
+                <span className="font-bold text-amber-900 flex items-center gap-1.5">
+                  <Repeat className="w-3.5 h-3.5" /> Barter Swap Available
+                </span>
+                {book.exchangeWishlist && (
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    Looking for: <strong>{book.exchangeWishlist}</strong>
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-            {relatedBooks.map((relBook) => (
-              <BookCard key={relBook.id} book={relBook} />
-            ))}
+          {/* Detailed Seller Description */}
+          <div className="space-y-2">
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-stone-700">
+              Seller Description & Notes
+            </h2>
+            <p className="text-sm text-stone-700 leading-relaxed whitespace-pre-line bg-stone-50 p-4 rounded-2xl border border-stone-200/70">
+              {book.description?.trim() || "No extra notes provided by the seller. Standard campus inspection applies before payment."}
+            </p>
           </div>
-        </div>
-      )}
 
-      {/* Contact Seller Interactive Modal */}
-      {isContactModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div
-            className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-stone-200 overflow-hidden animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="p-5 bg-gradient-to-r from-[#0F382C] to-[#154b3b] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-400 text-stone-950 font-bold flex items-center justify-center text-xs">
-                  {book.seller.name.charAt(0)}
-                </div>
+          {/* Primary Action Buttons */}
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={isSold || isOwner || buyingNow}
+                onClick={handleBuyNow}
+                className="w-full py-3.5 px-5 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] disabled:bg-stone-300 disabled:text-stone-500 text-amber-300 font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>
+                  {isSold
+                    ? "Already Sold"
+                    : isOwner
+                    ? "Your Own Listing"
+                    : buyingNow
+                    ? "Placing Order..."
+                    : "Buy Now"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSold || isOwner}
+                onClick={() => addToCart(book)}
+                className="w-full py-3.5 px-5 rounded-xl border-2 border-[#0F382C] text-[#0F382C] hover:bg-emerald-50 disabled:border-stone-200 disabled:text-stone-400 font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>{isSold ? "Unavailable" : "Add to Cart"}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {book.availableForExchange && !isSold && !isOwner && (
+                <button
+                  type="button"
+                  onClick={handleOpenExchange}
+                  className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs sm:text-sm shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Repeat className="w-4 h-4" />
+                  <span>Request Book Exchange</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => toggleWishlist(book)}
+                className={`w-full py-3 px-4 rounded-xl border font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer ${
+                  wishlisted
+                    ? "bg-rose-50 border-rose-200 text-rose-700"
+                    : "border-stone-200 text-stone-700 hover:bg-stone-50"
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${wishlisted ? "fill-rose-500 text-rose-500" : ""}`} />
+                <span>{wishlisted ? "Saved in Wishlist" : "Add to Wishlist"}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Seller Profile Card */}
+          {book.seller && (
+            <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={
+                    book.seller.avatar ||
+                    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150"
+                  }
+                  alt={book.seller.name}
+                  className="w-12 h-12 rounded-full object-cover ring-2 ring-[#0F382C]/25 shrink-0"
+                />
                 <div>
-                  <h3 className="font-bold text-sm">
-                    Message {book.seller.name}
-                  </h3>
-                  <p className="text-[11px] text-stone-200">
-                    Regarding: {book.title.slice(0, 32)}...
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-sm text-stone-900">
+                      {book.seller.name || "Campus Seller"}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                      Student Seller
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-500 flex items-center gap-1.5 mt-0.5">
+                    <Building2 className="w-3.5 h-3.5 text-stone-400" />
+                    <span>
+                      {book.seller.university || "Campus"}
+                      {book.seller.department ? ` • ${book.seller.department}` : ""}
+                    </span>
                   </p>
                 </div>
               </div>
+
+              <div className="flex items-center gap-2">
+                {sellerId && (
+                  <Link
+                    href={`/seller/${sellerId}`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-stone-200 hover:border-[#0F382C] text-xs font-bold text-[#0F382C] transition-colors"
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    <span>Seller Profile</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </Link>
+                )}
+                {!isOwner && (
+                  <Link
+                    href="/messages"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Chat</span>
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* =========================================================================
+          BOOK RATINGS & WRITTEN REVIEWS (Feature 6)
+         ========================================================================= */}
+      <section className="bg-white rounded-3xl p-6 sm:p-8 border border-stone-200/90 shadow-sm space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-stone-100 pb-6">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md">
+              Verified Student Feedback
+            </span>
+            <h2 className="text-2xl font-extrabold text-[#0F382C] mt-2">
+              Ratings &amp; Written Reviews
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-4 bg-stone-50 px-5 py-3 rounded-2xl border border-stone-200">
+            <div className="text-center">
+              <span className="block text-3xl font-black text-[#0F382C]">
+                {(ratingSummary.averageRating || 0).toFixed(1)}
+              </span>
+              <span className="text-[11px] text-stone-500 font-semibold">out of 5.0</span>
+            </div>
+            <div className="border-l border-stone-200 pl-4 space-y-1">
+              <StarRow value={ratingSummary.averageRating || 0} />
+              <p className="text-xs font-bold text-stone-700">
+                {ratingSummary.reviewCount}{" "}
+                {ratingSummary.reviewCount === 1 ? "Verified Review" : "Verified Reviews"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Review Submission / Eligibility Gate */}
+        {!currentUser?.isLoggedIn ? (
+          <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-xs flex items-center justify-between gap-3">
+            <span className="text-stone-600">
+              Sign in as a verified buyer of this book to leave a rating and review.
+            </span>
+            <Link
+              href={`/login?redirect=/books/${book.id}`}
+              className="px-4 py-2 rounded-xl bg-[#0F382C] text-amber-300 font-bold shrink-0"
+            >
+              Sign In
+            </Link>
+          </div>
+        ) : eligibility.canReview || editingReviewId ? (
+          <form
+            onSubmit={handleReviewSubmit}
+            className="p-5 rounded-2xl bg-[#FAF8F4] border border-stone-200 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-stone-900">
+                {editingReviewId ? "Edit Your Review" : "Write a Verified Buyer Review"}
+              </h3>
+              {editingReviewId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingReviewId(null);
+                    setReviewComment("");
+                    setReviewRating(5);
+                  }}
+                  className="text-xs font-bold text-stone-500 hover:text-stone-900"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                Your Rating ({reviewRating} / 5 Stars)
+              </label>
+              <StarRow
+                value={reviewRating}
+                size="w-6 h-6"
+                interactive
+                onSelect={(val) => setReviewRating(val)}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-stone-700 mb-1">
+                Review Comment
+              </label>
+              <textarea
+                rows={3}
+                required
+                minLength={3}
+                maxLength={1500}
+                value={reviewComment}
+                onChange={(e) => setReviewComment(e.target.value)}
+                placeholder="Share details about the book's condition, edition accuracy, and campus handover..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] text-amber-300 font-bold text-xs shadow cursor-pointer disabled:opacity-60"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {submittingReview
+                  ? "Saving..."
+                  : editingReviewId
+                  ? "Save Review Changes"
+                  : "Submit Verified Review"}
+              </span>
+            </button>
+          </form>
+        ) : eligibility.alreadyReviewed ? (
+          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>You have already submitted a verified review for this book. You can edit or delete it below.</span>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200 text-xs text-stone-600 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Verified Buyers Only:</strong> Only students with a <strong>Completed</strong> order containing this book can submit a review.
+            </span>
+          </div>
+        )}
+
+        {/* Individual Reviews List */}
+        {reviews.length === 0 ? (
+          <div className="py-8 text-center text-stone-500 text-xs sm:text-sm">
+            No written reviews yet for this book.
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {reviews.map((rev) => {
+              const isMyReview =
+                currentUserId && String(rev.user?._id || rev.user) === String(currentUserId);
+              const revDate = rev.createdAt
+                ? new Date(rev.createdAt).toLocaleDateString("en-IN", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })
+                : "";
+              return (
+                <div
+                  key={rev._id}
+                  className="p-4 sm:p-5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={
+                          rev.user?.avatar ||
+                          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150"
+                        }
+                        alt={rev.user?.name || "Reviewer"}
+                        className="w-9 h-9 rounded-full object-cover"
+                      />
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-xs sm:text-sm text-stone-900">
+                            {rev.user?.name || "Verified Student"}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                            Verified Purchase
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-stone-500">
+                          {rev.user?.university || "Campus Member"} • {revDate}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <StarRow value={rev.rating} size="w-3.5 h-3.5" />
+                      {isMyReview && (
+                        <div className="flex items-center gap-1 ml-2">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditReview(rev)}
+                            className="p-1.5 rounded-lg border border-stone-200 bg-white text-stone-600 hover:text-[#0F382C] cursor-pointer"
+                            title="Edit review"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteReview(rev._id)}
+                            className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                            title="Delete review"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-stone-700 leading-relaxed pl-12">
+                    {rev.comment}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Related Books Section */}
+      {relatedBooks.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#0F382C]">
+              Similar Books in {book.category}
+            </h2>
+            <Link
+              href={`/books?cat=${encodeURIComponent(book.category || "")}`}
+              className="text-xs font-bold text-[#0F382C] hover:underline"
+            >
+              View All →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {relatedBooks.map((rel) => (
+              <BookCard key={rel.id} book={rel} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Inline Book Exchange Request Modal */}
+      {isExchangeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/70 backdrop-blur-xs">
+          <div
+            className="w-full max-w-lg bg-white rounded-3xl border border-stone-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-5 bg-[#0F382C] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Repeat className="w-5 h-5 text-amber-300" />
+                <h3 className="font-bold text-sm sm:text-base">Propose Book Exchange</h3>
+              </div>
               <button
                 type="button"
-                onClick={() => setIsContactModalOpen(false)}
-                className="p-1.5 rounded-full text-white/70 hover:text-white hover:bg-white/10"
+                onClick={() => setIsExchangeModalOpen(false)}
+                className="p-1.5 rounded-full text-white/70 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
-            {messageSent ? (
-              <div className="p-8 text-center space-y-4">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-                <h4 className="font-bold text-stone-900 text-lg">
-                  Message Delivered to {book.seller.name}!
-                </h4>
-                <p className="text-xs text-stone-500 max-w-sm mx-auto">
-                  Your inquiry has been placed into the campus messaging thread. You can view replies and coordinate the handover in Messages.
-                </p>
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
-                  <Link
-                    href={`/messages${createdConvId ? `?convId=${createdConvId}` : ""}`}
-                    className="px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow-md hover:bg-[#144838] transition-all"
-                  >
-                    Open Messages Section
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsContactModalOpen(false);
-                      setMessageSent(false);
-                      setChatMessage("");
-                    }}
-                    className="px-4 py-2.5 rounded-xl border border-stone-300 text-stone-700 text-xs font-semibold hover:bg-stone-50 transition-colors"
-                  >
-                    Close
-                  </button>
-                </div>
+            <form onSubmit={handleSubmitExchange} className="p-6 space-y-4">
+              <div className="p-3 rounded-2xl bg-stone-50 border border-stone-200 text-xs">
+                <span className="text-stone-500 block">Requesting Book:</span>
+                <strong className="text-stone-900">{book.title}</strong>
               </div>
-            ) : (
-              <form onSubmit={handleSendMessage} className="p-6 space-y-4">
-                <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-600 space-y-1">
-                  <p>
-                    📍 Suggested Handover Location:{" "}
-                    <strong className="text-stone-900">
-                      {book.seller.meetupLocation}
-                    </strong>
-                  </p>
-                  <p>
-                    💰 Price:{" "}
-                    <strong className="text-[#0F382C]">₹{book.price}</strong>
-                  </p>
-                </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-stone-700 mb-1">
-                    Your Message / Exchange Proposal
-                  </label>
-                  <textarea
-                    rows={4}
-                    required
-                    value={chatMessage}
-                    onChange={(e) => setChatMessage(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-stone-200 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Select Your Book to Offer (Optional)
+                </label>
+                <select
+                  value={offeredBookId}
+                  onChange={(e) => setOfferedBookId(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
+                >
+                  <option value="">No listed book selected (Propose via message)</option>
+                  {myActiveOfferBooks.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.title} ({b.condition} • ₹{b.price})
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-                <div className="pt-2 flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsContactModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 font-semibold text-xs hover:bg-stone-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] text-amber-300 font-bold text-xs shadow flex items-center gap-1.5"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send Message to Seller</span>
-                  </button>
-                </div>
-              </form>
-            )}
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Message to {book.seller?.name || "Owner"}
+                </label>
+                <textarea
+                  rows={3}
+                  value={exchangeMessage}
+                  onChange={(e) => setExchangeMessage(e.target.value)}
+                  placeholder="Describe the book you're offering and preferred campus meetup time..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsExchangeModalOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-stone-200 text-xs font-bold text-stone-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingExchange}
+                  className="px-5 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold shadow cursor-pointer disabled:opacity-60"
+                >
+                  {submittingExchange ? "Sending..." : "Send Exchange Request"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

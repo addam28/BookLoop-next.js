@@ -5,6 +5,8 @@ const Cart = require('./Cart');
 const Wishlist = require('./Wishlist');
 const Exchange = require('./Exchange');
 const Conversation = require('./Conversation');
+const Review = require('./Review');
+const Notification = require('./Notification');
 
 module.exports = {
   User,
@@ -13,5 +15,7 @@ module.exports = {
   Cart,
   Wishlist,
   Exchange,
-  Conversation
+  Conversation,
+  Review,
+  Notification
 };

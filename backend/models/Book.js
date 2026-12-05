@@ -52,6 +52,41 @@ const bookSchema = new mongoose.Schema(
       trim: true,
       default: 'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600'
     },
+    images: {
+      type: [String],
+      default: []
+    },
+    availableForExchange: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    exchangeWishlist: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    edition: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    meetupLocation: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5
+    },
+    reviewCount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     seller: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

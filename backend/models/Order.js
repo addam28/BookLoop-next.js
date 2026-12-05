@@ -28,11 +28,33 @@ const orderSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: {
-        values: ['pending', 'confirmed', 'completed', 'cancelled'],
+        values: ['pending', 'confirmed', 'ready_for_pickup', 'completed', 'cancelled', 'rejected'],
         message: '{VALUE} is not a valid order status.'
       },
       default: 'pending',
       index: true
+    },
+    timeline: {
+      type: [
+        {
+          status: { type: String, required: true },
+          label: { type: String, required: true },
+          note: { type: String, default: '' },
+          updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+          timestamp: { type: Date, default: Date.now }
+        }
+      ],
+      default: []
+    },
+    meetupLocation: {
+      type: String,
+      trim: true,
+      default: ''
+    },
+    cancellationReason: {
+      type: String,
+      trim: true,
+      default: ''
     }
   },
   {

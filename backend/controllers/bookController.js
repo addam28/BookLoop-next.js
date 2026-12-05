@@ -1,11 +1,37 @@
-const Book = require('../models/Book');
 const mongoose = require('mongoose');
+const Book = require('../models/Book');
+const { notifyWishlistPriceChange } = require('../utils/notificationService');
 
 // Safe projection for populated seller fields (never expose password, roles, etc.)
 const SELLER_SAFE_FIELDS = 'name email department semester university studentId avatar';
 
+function buildSlugInsensitiveRegex(value) {
+  const escaped = value.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const flexible = escaped.replace(/[\s-]+/g, '[\\s-]+');
+  return new RegExp(`^${flexible}$`, 'i');
+}
+
+function sanitizeImagesList(images, fallbackImage) {
+  const rawList = Array.isArray(images)
+    ? images
+    : typeof images === 'string'
+    ? images.split(',')
+    : [];
+
+  const cleaned = rawList
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter(Boolean)
+    .slice(0, 6);
+
+  if (fallbackImage && fallbackImage.trim() && !cleaned.includes(fallbackImage.trim())) {
+    cleaned.unshift(fallbackImage.trim());
+  }
+
+  return [...new Set(cleaned)].slice(0, 6);
+}
+
 /**
- * @desc    Get all active book listings with search, filter & pagination
+ * @desc    Get active book listings with advanced search, filtering, sorting & pagination
  * @route   GET /api/books
  * @access  Public
  */
@@ -17,61 +43,91 @@ const getBooks = async (req, res, next) => {
       condition,
       minPrice,
       maxPrice,
-      sortBy = 'createdAt',
+      availableForExchange,
+      seller,
+      status = 'active',
+      sortBy = 'newest',
       order = 'desc',
       page = 1,
-      limit = 12
+      limit = 24
     } = req.query;
 
-    // Build query criteria
-    const query = { status: 'active' };
+    const query = {};
+    if (status && status.toLowerCase() !== 'all') {
+      query.status = status.toLowerCase() === 'sold' ? 'sold' : 'active';
+    }
 
-    // Search by title, author, or ISBN
+    // Search by title, author, ISBN, or category
     if (search && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), 'i');
+      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapedSearch, 'i');
       query.$or = [
         { title: searchRegex },
         { author: searchRegex },
-        { ISBN: searchRegex }
+        { ISBN: searchRegex },
+        { category: searchRegex }
       ];
     }
 
-    // Category filter
+    // Category filter (supports both slugs like "computer-science" and labels like "Computer Science")
     if (category && category.trim() && category.toLowerCase() !== 'all') {
-      query.category = new RegExp(`^${category.trim()}$`, 'i');
+      query.category = buildSlugInsensitiveRegex(category);
     }
 
-    // Condition filter
+    // Condition filter (supports single value or comma-separated values)
     if (condition && condition.trim() && condition.toLowerCase() !== 'all') {
-      query.condition = new RegExp(`^${condition.trim()}$`, 'i');
+      const conditions = condition
+        .split(',')
+        .map((c) => c.trim())
+        .filter((c) => c && c.toLowerCase() !== 'all');
+      if (conditions.length === 1) {
+        query.condition = buildSlugInsensitiveRegex(conditions[0]);
+      } else if (conditions.length > 1) {
+        query.condition = { $in: conditions.map((c) => buildSlugInsensitiveRegex(c)) };
+      }
+    }
+
+    // Exchange-only filter
+    if (availableForExchange === 'true' || availableForExchange === true) {
+      query.availableForExchange = true;
+    }
+
+    // Seller-specific filter
+    if (seller && mongoose.Types.ObjectId.isValid(seller)) {
+      query.seller = seller;
     }
 
     // Price range filtering
-    if (minPrice !== undefined || maxPrice !== undefined) {
+    const hasMin = minPrice !== undefined && minPrice !== '' && !isNaN(Number(minPrice));
+    const hasMax = maxPrice !== undefined && maxPrice !== '' && !isNaN(Number(maxPrice));
+    if (hasMin && hasMax && Number(minPrice) > Number(maxPrice)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Minimum price cannot be greater than maximum price.', statusCode: 400 }
+      });
+    }
+    if (hasMin || hasMax) {
       query.price = {};
-      if (minPrice !== undefined && !isNaN(minPrice)) {
-        query.price.$gte = Number(minPrice);
-      }
-      if (maxPrice !== undefined && !isNaN(maxPrice)) {
-        query.price.$lte = Number(maxPrice);
-      }
+      if (hasMin) query.price.$gte = Math.max(0, Number(minPrice));
+      if (hasMax) query.price.$lte = Math.max(0, Number(maxPrice));
     }
 
-    // Pagination calculations
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 12));
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 24));
     const skip = (pageNum - 1) * limitNum;
 
-    // Sorting options
-    let sortOptions = {};
+    let sortOptions = { createdAt: -1 };
     if (sortBy === 'price-low') {
-      sortOptions = { price: 1 };
+      sortOptions = { price: 1, createdAt: -1 };
     } else if (sortBy === 'price-high') {
-      sortOptions = { price: -1 };
+      sortOptions = { price: -1, createdAt: -1 };
     } else if (sortBy === 'oldest') {
       sortOptions = { createdAt: 1 };
+    } else if (sortBy === 'rating') {
+      sortOptions = { averageRating: -1, reviewCount: -1, createdAt: -1 };
+    } else if (sortBy === 'newest' || sortBy === 'createdAt') {
+      sortOptions = { createdAt: order === 'asc' ? 1 : -1 };
     } else {
-      // Default: newest first
       sortOptions = { [sortBy]: order === 'asc' ? 1 : -1 };
     }
 
@@ -88,7 +144,7 @@ const getBooks = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: books,
-      books, // Alias for frontend compatibility
+      books,
       pagination: {
         total,
         page: pageNum,
@@ -103,7 +159,7 @@ const getBooks = async (req, res, next) => {
 };
 
 /**
- * @desc    Get single book details by ID
+ * @desc    Get single book details by ID along with related category books
  * @route   GET /api/books/:id
  * @access  Public
  */
@@ -118,7 +174,7 @@ const getBookById = async (req, res, next) => {
       });
     }
 
-    const book = await Book.findById(id).populate('seller', SELLER_SAFE_FIELDS);
+    const book = await Book.findById(id).populate('seller', SELLER_SAFE_FIELDS).lean();
 
     if (!book) {
       return res.status(404).json({
@@ -127,10 +183,21 @@ const getBookById = async (req, res, next) => {
       });
     }
 
+    const relatedBooks = await Book.find({
+      _id: { $ne: book._id },
+      status: 'active',
+      category: buildSlugInsensitiveRegex(book.category || '')
+    })
+      .populate('seller', SELLER_SAFE_FIELDS)
+      .sort({ averageRating: -1, createdAt: -1 })
+      .limit(4)
+      .lean();
+
     res.status(200).json({
       success: true,
       data: book,
-      book // Alias for frontend compatibility
+      book,
+      relatedBooks
     });
   } catch (error) {
     next(error);
@@ -144,7 +211,7 @@ const getBookById = async (req, res, next) => {
  */
 const getMyListings = async (req, res, next) => {
   try {
-    const { status, page = 1, limit = 20 } = req.query;
+    const { status, page = 1, limit = 50 } = req.query;
 
     const query = { seller: req.user._id };
 
@@ -153,7 +220,7 @@ const getMyListings = async (req, res, next) => {
     }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 20));
+    const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 50));
     const skip = (pageNum - 1) * limitNum;
 
     const [books, total] = await Promise.all([
@@ -165,7 +232,6 @@ const getMyListings = async (req, res, next) => {
       Book.countDocuments(query)
     ]);
 
-    // Calculate seller metrics dynamically
     const allSellerBooks = await Book.find({ seller: req.user._id }).select('status price').lean();
     const stats = {
       totalBooks: allSellerBooks.length,
@@ -179,7 +245,7 @@ const getMyListings = async (req, res, next) => {
     res.status(200).json({
       success: true,
       data: books,
-      books, // Alias for frontend compatibility
+      books,
       stats,
       pagination: {
         total,
@@ -204,15 +270,21 @@ const createBook = async (req, res, next) => {
       title,
       author,
       ISBN,
+      isbn,
       description,
       category,
       condition,
       price,
       originalPrice,
-      image
+      image,
+      coverImage,
+      images,
+      availableForExchange,
+      exchangeWishlist,
+      edition,
+      meetupLocation
     } = req.body;
 
-    // 1. Validation
     if (!title || !title.trim()) {
       return res.status(400).json({
         success: false,
@@ -241,19 +313,26 @@ const createBook = async (req, res, next) => {
       });
     }
 
-    // 2. Security requirement: NEVER trust seller ID from request body.
-    // Always assign req.user._id verified from token.
+    const primaryImageInput = (image || coverImage || '').trim();
+    const galleryImages = sanitizeImagesList(images, primaryImageInput);
+    const primaryImage = primaryImageInput || galleryImages[0] || undefined;
+
     const newBook = await Book.create({
       title: title.trim(),
       author: author.trim(),
-      ISBN: ISBN ? ISBN.trim() : '',
+      ISBN: (ISBN || isbn || '').trim(),
       description: description ? description.trim() : '',
       category: category.trim(),
       condition: condition || 'Good',
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : null,
-      image: image && image.trim() ? image.trim() : undefined,
-      seller: req.user._id, // Enforced authenticated user
+      image: primaryImage,
+      images: galleryImages,
+      availableForExchange: Boolean(availableForExchange),
+      exchangeWishlist: exchangeWishlist ? exchangeWishlist.trim() : '',
+      edition: edition ? edition.trim() : '',
+      meetupLocation: meetupLocation ? meetupLocation.trim() : '',
+      seller: req.user._id,
       status: 'active'
     });
 
@@ -266,7 +345,7 @@ const createBook = async (req, res, next) => {
       success: true,
       message: 'Book listed successfully.',
       data: populatedBook,
-      book: populatedBook // Alias for frontend compatibility
+      book: populatedBook
     });
   } catch (error) {
     next(error);
@@ -298,7 +377,6 @@ const updateBook = async (req, res, next) => {
       });
     }
 
-    // Ownership check: seller must match req.user._id
     if (book.seller.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
@@ -309,33 +387,65 @@ const updateBook = async (req, res, next) => {
       });
     }
 
+    const previousPrice = book.price;
+
     const {
       title,
       author,
       ISBN,
+      isbn,
       description,
       category,
       condition,
       price,
       originalPrice,
       image,
+      coverImage,
+      images,
+      availableForExchange,
+      exchangeWishlist,
+      edition,
+      meetupLocation,
       status
     } = req.body;
 
     if (title !== undefined) book.title = title.trim();
     if (author !== undefined) book.author = author.trim();
-    if (ISBN !== undefined) book.ISBN = ISBN.trim();
+    if (ISBN !== undefined || isbn !== undefined) book.ISBN = (ISBN ?? isbn).trim();
     if (description !== undefined) book.description = description.trim();
     if (category !== undefined) book.category = category.trim();
     if (condition !== undefined) book.condition = condition;
-    if (price !== undefined && !isNaN(price)) book.price = Number(price);
-    if (originalPrice !== undefined) book.originalPrice = Number(originalPrice);
-    if (image !== undefined) book.image = image.trim();
+    if (price !== undefined && !isNaN(price) && Number(price) >= 0) book.price = Number(price);
+    if (originalPrice !== undefined && !isNaN(originalPrice)) {
+      book.originalPrice = Number(originalPrice);
+    }
+    if (image !== undefined || coverImage !== undefined) {
+      const nextImg = (image ?? coverImage ?? '').trim();
+      if (nextImg) book.image = nextImg;
+    }
+    if (images !== undefined) {
+      book.images = sanitizeImagesList(images, book.image);
+    }
+    if (availableForExchange !== undefined) {
+      book.availableForExchange = Boolean(availableForExchange);
+    }
+    if (exchangeWishlist !== undefined) book.exchangeWishlist = exchangeWishlist.trim();
+    if (edition !== undefined) book.edition = edition.trim();
+    if (meetupLocation !== undefined) book.meetupLocation = meetupLocation.trim();
     if (status !== undefined && ['active', 'sold'].includes(status)) {
       book.status = status;
     }
 
     await book.save();
+
+    if (price !== undefined && Number(price) !== previousPrice) {
+      await notifyWishlistPriceChange({
+        book,
+        previousPrice,
+        newPrice: book.price,
+        sellerId: req.user._id
+      });
+    }
 
     const updatedBook = await Book.findById(id).populate('seller', SELLER_SAFE_FIELDS);
 
@@ -343,7 +453,7 @@ const updateBook = async (req, res, next) => {
       success: true,
       message: 'Book listing updated successfully.',
       data: updatedBook,
-      book: updatedBook // Alias for frontend compatibility
+      book: updatedBook
     });
   } catch (error) {
     next(error);
@@ -375,7 +485,6 @@ const deleteBook = async (req, res, next) => {
       });
     }
 
-    // Ownership check
     if (book.seller.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,

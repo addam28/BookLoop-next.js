@@ -1,5 +1,8 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
+const Book = require('../models/Book');
+const Order = require('../models/Order');
 const { PERMANENT_ADMIN_EMAIL } = require('../scripts/setupAdmin');
 
 // Helper to generate JWT
@@ -237,9 +240,59 @@ const getMe = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Get public campus seller profile and active listings (never exposes sensitive info)
+ * @route   GET /api/auth/seller/:id
+ * @access  Public
+ */
+const getPublicSellerProfile = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Invalid seller ID format.', statusCode: 400 }
+      });
+    }
+
+    const seller = await User.findById(id)
+      .select('name department semester university avatar createdAt')
+      .lean();
+
+    if (!seller) {
+      return res.status(404).json({
+        success: false,
+        error: { message: 'Seller profile not found.', statusCode: 404 }
+      });
+    }
+
+    const [activeBooks, completedSalesCount] = await Promise.all([
+      Book.find({ seller: seller._id, status: 'active' })
+        .populate('seller', 'name department semester university avatar')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Order.countDocuments({ seller: seller._id, status: 'completed' })
+    ]);
+
+    res.status(200).json({
+      success: true,
+      seller,
+      listings: activeBooks,
+      stats: {
+        activeListingsCount: activeBooks.length,
+        completedSalesCount
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   register,
   login,
   logout,
-  getMe
+  getMe,
+  getPublicSellerProfile
 };

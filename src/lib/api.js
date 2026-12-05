@@ -98,6 +98,7 @@ export async function apiRequest(endpoint, options = {}) {
 
 export const authAPI = {
   getMe: () => apiRequest("/auth/me", { method: "GET" }),
+  getSellerProfile: (id) => apiRequest(`/auth/seller/${id}`, { method: "GET" }),
   login: async (credentials) => {
     const data = await apiRequest("/auth/login", { method: "POST", body: credentials });
     if (data?.token) setStoredToken(data.token);
@@ -151,10 +152,17 @@ export const wishlistAPI = {
 };
 
 export const ordersAPI = {
-  create: (bookId) => apiRequest("/orders", { method: "POST", body: { bookId } }),
+  create: (payload) =>
+    apiRequest("/orders", {
+      method: "POST",
+      body: typeof payload === "string" ? { bookId: payload } : payload,
+    }),
   getMyOrders: () => apiRequest("/orders/my-orders", { method: "GET" }),
   getMySales: () => apiRequest("/orders/sales", { method: "GET" }),
   getById: (id) => apiRequest(`/orders/${id}`, { method: "GET" }),
+  updateStatus: (id, status, note = "") =>
+    apiRequest(`/orders/${id}/status`, { method: "PATCH", body: { status, note } }),
+  getSellerAnalytics: () => apiRequest("/seller/analytics", { method: "GET" }),
 };
 
 export const exchangesAPI = {
@@ -163,7 +171,34 @@ export const exchangesAPI = {
     const query = new URLSearchParams(params).toString();
     return apiRequest(`/exchanges${query ? `?${query}` : ""}`, { method: "GET" });
   },
+  getById: (id) => apiRequest(`/exchanges/${id}`, { method: "GET" }),
   updateStatus: (id, status) => apiRequest(`/exchanges/${id}/status`, { method: "PATCH", body: { status } }),
+};
+
+export const reviewsAPI = {
+  getForBook: (bookId) => apiRequest(`/reviews/book/${bookId}`, { method: "GET" }),
+  checkEligibility: (bookId) => apiRequest(`/reviews/eligibility/${bookId}`, { method: "GET" }),
+  create: (reviewData) => apiRequest("/reviews", { method: "POST", body: reviewData }),
+  update: (id, reviewData) => apiRequest(`/reviews/${id}`, { method: "PUT", body: reviewData }),
+  delete: (id) => apiRequest(`/reviews/${id}`, { method: "DELETE" }),
+};
+
+export const notificationsAPI = {
+  getAll: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== "") query.append(key, val);
+    });
+    const qs = query.toString();
+    return apiRequest(`/notifications${qs ? `?${qs}` : ""}`, { method: "GET" });
+  },
+  markRead: (id) => apiRequest(`/notifications/${id}/read`, { method: "PATCH" }),
+  markAllRead: () => apiRequest("/notifications/read-all", { method: "PATCH" }),
+};
+
+export const sellerAPI = {
+  getAnalytics: () => apiRequest("/seller/analytics", { method: "GET" }),
+  getPublicProfile: (id) => apiRequest(`/auth/seller/${id}`, { method: "GET" }),
 };
 
 export const adminAPI = {

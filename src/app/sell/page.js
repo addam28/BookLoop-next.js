@@ -42,10 +42,13 @@ function SellContent() {
     exchangeWishlist: "",
     meetupLocation: "Central Library Fountain or Main Canteen",
     description: queryPublisher ? `Publisher: ${queryPublisher}` : "",
+    coverImage: "",
+    extraImages: "",
   });
 
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [createdBook, setCreatedBook] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // Update if query parameters change
   useEffect(() => {
@@ -70,35 +73,48 @@ function SellContent() {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.title || !formData.author || !formData.sellingPrice) {
+    if (!formData.title || !formData.author || formData.sellingPrice === "") {
       showToast("Please fill in required book fields", "info");
       return;
     }
 
-    if (addBook) {
-      const newBook = addBook({
-        title: formData.title,
-        author: formData.author,
-        isbn: formData.isbn || "N/A",
-        category: formData.category || "Computer Science",
-        condition: formData.condition || "Like New",
-        price: Number(formData.sellingPrice),
-        originalPrice: Number(formData.originalPrice) || Number(formData.sellingPrice) * 1.5,
-        edition: formData.edition || "Latest Edition",
-        semester: formData.semester || "Semester Course",
-        listingType: formData.allowExchange ? "Exchange" : "Sell",
-        availableForExchange: Boolean(formData.allowExchange),
-        exchangeWishlist: formData.exchangeWishlist || "Open to syllabus books",
-        meetupLocation: formData.meetupLocation || "Central Library Lawn",
-        description: formData.description || "Student verified copy.",
-      });
-      setCreatedBook(newBook);
-    }
+    const extraUrls = (formData.extraImages || "")
+      .split(/[\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean);
 
-    setIsSubmitted(true);
-    showToast(`"${formData.title}" published! Live on Explore Books & Dashboard.`, "success");
+    setSubmitting(true);
+    try {
+      if (addBook) {
+        const res = await addBook({
+          title: formData.title,
+          author: formData.author,
+          ISBN: formData.isbn || "",
+          category: formData.category || "Computer Science",
+          condition: formData.condition || "Like New",
+          price: Number(formData.sellingPrice),
+          originalPrice: formData.originalPrice
+            ? Number(formData.originalPrice)
+            : Math.round(Number(formData.sellingPrice) * 1.5),
+          edition: formData.edition || "Latest Edition",
+          availableForExchange: Boolean(formData.allowExchange),
+          exchangeWishlist: formData.exchangeWishlist || "",
+          meetupLocation: formData.meetupLocation || "Central Library Lawn",
+          description: formData.description || "Student verified copy.",
+          image: formData.coverImage.trim() || undefined,
+          images: extraUrls,
+        });
+        if (!res?.success) return;
+        setCreatedBook(res.book || null);
+      }
+
+      setIsSubmitted(true);
+      showToast(`"${formData.title}" published! Live on Explore Books & Dashboard.`, "success");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -275,8 +291,13 @@ function SellContent() {
               <span>2. Physical Condition</span>
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {[
+                {
+                  id: "New",
+                  title: "New",
+                  desc: "Brand new, unread or sealed copy.",
+                },
                 {
                   id: "Like New",
                   title: "Like New",
@@ -419,6 +440,36 @@ function SellContent() {
               )}
             </div>
 
+            {/* Gallery Image URLs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Primary Cover Image URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  name="coverImage"
+                  value={formData.coverImage}
+                  onChange={handleChange}
+                  placeholder="https://images.unsplash.com/..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Additional Gallery Photos (Comma-separated URLs)
+                </label>
+                <input
+                  type="text"
+                  name="extraImages"
+                  value={formData.extraImages}
+                  onChange={handleChange}
+                  placeholder="https://...back-cover.jpg, https://...pages.jpg"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
+                />
+              </div>
+            </div>
+
             {/* Meetup Location */}
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1">
@@ -447,9 +498,10 @@ function SellContent() {
 
             <button
               type="submit"
-              className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] text-amber-300 font-bold text-sm shadow-md hover:shadow-lg transition-all"
+              disabled={submitting}
+              className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] disabled:opacity-60 text-amber-300 font-bold text-sm shadow-md hover:shadow-lg transition-all cursor-pointer"
             >
-              Publish Book Listing
+              {submitting ? "Publishing..." : "Publish Book Listing"}
             </button>
           </div>
         </form>
