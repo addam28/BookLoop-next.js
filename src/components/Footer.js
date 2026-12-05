@@ -32,7 +32,7 @@ export default function Footer() {
   };
 
   return (
-    <footer className="bg-[#0A201A] text-stone-300 pt-16 pb-12 border-t-4 border-amber-600">
+    <footer className="bg-[#0A201A] dark:bg-[#080D13] text-stone-300 pt-16 pb-12 border-t-4 border-amber-600 dark:border-amber-500 transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-stone-800">

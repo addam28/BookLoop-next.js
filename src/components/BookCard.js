@@ -40,9 +40,9 @@ export default function BookCard({ book }) {
     conditionStyles[book.condition] || conditionStyles["Good"];
 
   return (
-    <div className="group relative bg-white rounded-2xl border border-stone-200/90 shadow-sm hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between overflow-hidden">
+    <div className="group relative bg-white dark:bg-[#17202B] rounded-2xl border border-stone-200/90 dark:border-slate-700/80 shadow-sm hover:shadow-2xl dark:hover:shadow-black/50 dark:hover:border-amber-500/40 transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between overflow-hidden">
       {/* Top Banner / Image Area */}
-      <div className="relative w-full pt-4 px-4 bg-gradient-to-b from-stone-100/70 to-white">
+      <div className="relative w-full pt-4 px-4 bg-gradient-to-b from-stone-100/70 to-white dark:from-[#1E2936] dark:to-[#17202B]">
         {/* Floating Badges */}
         <div className="absolute top-3 left-3 z-20 flex flex-col gap-1.5 items-start">
           {/* Condition Badge */}
@@ -113,7 +113,7 @@ export default function BookCard({ book }) {
                 e.stopPropagation();
                 if (setQuickViewBook) setQuickViewBook(book);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-stone-900 text-xs font-bold shadow-lg hover:bg-amber-50 hover:text-[#0F382C] transition-all transform hover:scale-105"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900/95 text-stone-900 dark:text-amber-300 text-xs font-bold shadow-lg hover:bg-amber-50 dark:hover:bg-slate-800 hover:text-[#0F382C] transition-all transform hover:scale-105"
             >
               <Eye className="w-3.5 h-3.5 text-[#0F382C]" /> Quick Preview
             </button>

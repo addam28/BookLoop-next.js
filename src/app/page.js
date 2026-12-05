@@ -68,9 +68,9 @@ export default function Home() {
       {/* =========================================================================
           1. HERO SECTION
          ========================================================================= */}
-      <section className="relative overflow-hidden pt-8 pb-16 sm:pt-12 sm:pb-24 bg-gradient-to-b from-[#FAF8F4] via-[#F4EFE6] to-[#FAF8F4] border-b border-stone-200/70">
+      <section className="relative overflow-hidden pt-8 pb-16 sm:pt-12 sm:pb-24 bg-gradient-to-b from-[#FAF8F4] via-[#F4EFE6] to-[#FAF8F4] dark:from-[#0E141B] dark:via-[#141D28] dark:to-[#0E141B] border-b border-stone-200/70 dark:border-slate-800">
         {/* Subtle Decorative Elements */}
-        <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-gradient-to-r from-amber-200/30 via-emerald-200/20 to-stone-200/40 blur-3xl pointer-events-none rounded-full" />
+        <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[800px] h-[350px] bg-gradient-to-r from-amber-200/30 via-emerald-200/20 to-stone-200/40 dark:from-amber-500/10 dark:via-emerald-500/10 dark:to-slate-800/20 blur-3xl pointer-events-none rounded-full" />
 
         <div className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
@@ -159,7 +159,7 @@ export default function Home() {
             <div className="lg:col-span-5 relative flex justify-center">
               <div className="relative w-full max-w-md">
                 {/* Main Visual Composition: Premium Book Stack + Floating Cards */}
-                <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-stone-900 group">
+                <div className="relative rounded-3xl overflow-hidden shadow-2xl border-4 border-white dark:border-slate-700/80 bg-stone-900 group">
                   <img
                     src="https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&q=80&w=800"
                     alt="Campus Library & Bookstore"
@@ -551,7 +551,7 @@ export default function Home() {
           6. CAMPUS STUDENT REVIEWS / TESTIMONIALS
          ========================================================================= */}
       <section className="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-[#FAF8F4] rounded-3xl p-8 sm:p-12 border border-stone-200/80 shadow-sm">
+        <div className="bg-[#FAF8F4] dark:bg-[#131B24] rounded-3xl p-8 sm:p-12 border border-stone-200/80 dark:border-slate-800 shadow-sm">
           <div className="text-center max-w-xl mx-auto mb-10">
             <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100/70 px-2.5 py-1 rounded-md">
               Real Campus Experiences

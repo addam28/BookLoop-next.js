@@ -22,8 +22,11 @@ import {
   LayoutDashboard,
   MessageSquare,
   Shield,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { useTheme } from "@/context/ThemeContext";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -40,6 +43,7 @@ export default function Navbar() {
     currentUser,
     logout,
   } = useBookContext();
+  const { theme, toggleTheme, mounted } = useTheme();
 
   // Detect scroll for subtle shadow
   useEffect(() => {
@@ -85,8 +89,8 @@ export default function Navbar() {
     <header
       className={`sticky top-0 z-40 transition-all duration-300 ${
         isScrolled
-          ? "bg-white/95 backdrop-blur-md shadow-md border-b border-stone-200/80 py-2.5"
-          : "bg-[#FAF8F4] border-b border-stone-200/60 py-3.5"
+          ? "bg-white/95 dark:bg-[#111821]/95 backdrop-blur-md shadow-md border-b border-stone-200/80 dark:border-slate-800 py-2.5"
+          : "bg-[#FAF8F4] dark:bg-[#0E141B] border-b border-stone-200/60 dark:border-slate-800/80 py-3.5"
       }`}
     >
       <div className="w-full max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-8">
@@ -126,8 +130,8 @@ export default function Navbar() {
                     link.onlyLarge ? "hidden 2xl:inline-flex" : "inline-flex"
                   } items-center gap-1.5 shrink-0 ${
                     active
-                      ? "text-[#0F382C] bg-stone-200/70 font-bold"
-                      : "text-stone-700 hover:text-[#0F382C] hover:bg-stone-200/50"
+                      ? "text-[#0F382C] dark:text-emerald-300 bg-stone-200/70 dark:bg-slate-800 font-bold"
+                      : "text-stone-700 dark:text-slate-300 hover:text-[#0F382C] dark:hover:text-emerald-300 hover:bg-stone-200/50 dark:hover:bg-slate-800/70"
                   }`}
                 >
                   <span className="leading-none whitespace-nowrap">{link.name}</span>
@@ -143,7 +147,7 @@ export default function Navbar() {
                     </span>
                   )}
                   {active && (
-                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#0F382C] rounded-full" />
+                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#0F382C] dark:bg-amber-400 rounded-full" />
                   )}
                 </Link>
               );
@@ -152,6 +156,30 @@ export default function Navbar() {
 
           {/* Right Action Buttons */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            {/* Theme Toggle Button (Light / Dark) */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                mounted
+                  ? theme === "dark"
+                    ? "Switch to Light Mode"
+                    : "Switch to Dark Mode"
+                  : "Toggle theme"
+              }
+              title={
+                mounted
+                  ? theme === "dark"
+                    ? "Switch to Light Mode"
+                    : "Switch to Dark Mode"
+                  : "Toggle theme"
+              }
+              className="relative p-1.5 sm:p-2 rounded-xl border border-stone-200/80 dark:border-slate-700 bg-stone-100/80 dark:bg-slate-800/90 text-amber-600 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-slate-700 hover:text-amber-700 dark:hover:text-amber-200 transition-all duration-300 cursor-pointer shrink-0"
+            >
+              <Sun className="w-4 h-4 sm:w-5 sm:h-5 block dark:hidden transition-transform duration-300" />
+              <Moon className="w-4 h-4 sm:w-5 sm:h-5 hidden dark:block transition-transform duration-300" />
+            </button>
+
             {/* Quick Explore Icon for tablet/mobile */}
             <Link
               href="/books"
@@ -169,7 +197,7 @@ export default function Navbar() {
               title="Campus Messages & Chat"
             >
               <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white" />
+              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#111821]" />
             </Link>
 
             {/* Wishlist Link Button */}
