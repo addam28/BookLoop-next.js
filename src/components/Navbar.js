@@ -99,7 +99,6 @@ export default function Navbar() {
     { name: "Sell Books", href: "/sell", badge: "Earn ₹" },
     { name: "Exchange", href: "/exchange", badge: "Swap" },
     { name: "Orders", href: "/orders" },
-    { name: "Tech Specs", href: "/tech-specs", badge: "Next.js", onlyLarge: true },
   ];
 
   const mobileNavLinks = [
@@ -110,7 +109,6 @@ export default function Navbar() {
     { name: "Exchange", href: "/exchange", badge: "Swap" },
     { name: "Messages", href: "/messages", badge: "Chat" },
     { name: "Orders", href: "/orders" },
-    { name: "Tech Specs", href: "/tech-specs", badge: "Next.js" },
   ];
 
   const isActive = (href) => {

@@ -151,11 +151,6 @@ export default function Footer() {
                   Student Account &amp; Profile
                 </Link>
               </li>
-              <li>
-                <Link href="/tech-specs" className="text-amber-400 font-bold hover:underline transition-colors flex items-center gap-1">
-                  <span>⚛️ React &amp; ▲ Next.js Specs</span>
-                </Link>
-              </li>
             </ul>
           </div>
 
