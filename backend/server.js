@@ -7,8 +7,9 @@ const mongoose = require('mongoose');
 // 1. Load environment variables
 dotenv.config();
 
-// 2. Import database connection
+// 2. Import database connection & idempotent admin initializer
 const connectDB = require('./config/db');
+const { ensurePermanentAdmin } = require('./scripts/setupAdmin');
 
 // Import routes
 const authRoutes = require('./routes/authRoutes');
@@ -18,6 +19,7 @@ const wishlistRoutes = require('./routes/wishlistRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const exchangeRoutes = require('./routes/exchangeRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -62,6 +64,7 @@ app.use('/api/wishlist', wishlistRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/exchanges', exchangeRoutes);
 app.use('/api/chats', chatRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Health Check Route: GET /api/health
 // Returns server status, uptime, environment, and database connection status
@@ -135,6 +138,10 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
   try {
     await connectDB();
+    const adminBootstrap = await ensurePermanentAdmin({ ignoreMissingPassword: true });
+    if (adminBootstrap.created) {
+      console.log(`[BookLoop Server] Initialized permanent admin account: ${adminBootstrap.user.email}`);
+    }
     const server = app.listen(PORT, () => {
       console.log(`[BookLoop Server] Running in ${process.env.NODE_ENV || 'development'} mode on http://localhost:${PORT}`);
     });

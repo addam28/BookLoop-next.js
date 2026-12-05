@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { PERMANENT_ADMIN_EMAIL } = require('../scripts/setupAdmin');
 
 // Helper to generate JWT
 const generateToken = (id) => {
@@ -48,7 +49,17 @@ const register = async (req, res, next) => {
       avatar
     } = req.body;
 
-    // 1. Validation
+    // 1. Validation & role hardening
+    if (req.body.role !== undefined && req.body.role !== 'user') {
+      return res.status(403).json({
+        success: false,
+        error: {
+          message: 'Admin or elevated roles cannot be assigned during registration.',
+          statusCode: 403
+        }
+      });
+    }
+
     if (!name || !name.trim()) {
       return res.status(400).json({
         success: false,
@@ -85,8 +96,18 @@ const register = async (req, res, next) => {
       });
     }
 
-    // 2. Check duplicate email
+    // 2. Check reserved admin email & duplicate email
     const normalizedEmail = email.trim().toLowerCase();
+    if (normalizedEmail === PERMANENT_ADMIN_EMAIL) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          message: 'This email address is reserved for platform administration.',
+          statusCode: 403
+        }
+      });
+    }
+
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(400).json({
@@ -95,11 +116,12 @@ const register = async (req, res, next) => {
       });
     }
 
-    // 3. Create user (password is automatically hashed by User model pre-save hook)
+    // 3. Create user (password is automatically hashed by User model pre-save hook; role locked to 'user')
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
       password,
+      role: 'user',
       department: department ? department.trim() : '',
       semester: semester ? String(semester).trim() : '',
       university: university ? university.trim() : '',

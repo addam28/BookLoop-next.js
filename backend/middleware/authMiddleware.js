@@ -80,4 +80,17 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect };
+const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({
+      success: false,
+      error: {
+        message: 'Forbidden. Admin privileges are required to access this resource.',
+        statusCode: 403
+      }
+    });
+  }
+  next();
+};
+
+module.exports = { protect, requireAdmin };

@@ -21,6 +21,7 @@ import {
   LogOut,
   LayoutDashboard,
   MessageSquare,
+  Shield,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 
@@ -283,6 +284,17 @@ export default function Navbar() {
                           <MessageSquare className="w-3.5 h-3.5 text-stone-400" />
                           <span>Campus Messages</span>
                         </Link>
+
+                        {currentUser?.role === "admin" && (
+                          <Link
+                            href="/admin"
+                            onClick={() => setIsUserMenuOpen(false)}
+                            className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-emerald-900 bg-emerald-50/70 hover:bg-emerald-100"
+                          >
+                            <Shield className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Admin Dashboard</span>
+                          </Link>
+                        )}
                       </div>
 
                       <div className="pt-1 border-t border-stone-100">
@@ -394,6 +406,17 @@ export default function Navbar() {
               >
                 <LayoutDashboard className="w-4 h-4 text-amber-800" />
                 <span>Open Seller Dashboard</span>
+              </Link>
+            )}
+
+            {currentUser?.isLoggedIn && currentUser?.role === "admin" && (
+              <Link
+                href="/admin"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-100 text-emerald-950 font-bold text-xs mb-2 border border-emerald-300 shadow-2xs"
+              >
+                <Shield className="w-4 h-4 text-emerald-800" />
+                <span>Open Admin Dashboard</span>
               </Link>
             )}
 

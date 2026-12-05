@@ -22,7 +22,8 @@ import { useBookContext } from "@/context/BookContext";
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get("redirect") || "/";
+  const explicitRedirect = searchParams.get("redirect");
+  const redirectUrl = explicitRedirect || "/";
 
   const { login, currentUser, showToast } = useBookContext();
 
@@ -61,7 +62,9 @@ function LoginFormContent() {
     setLoading(false);
 
     if (result && result.success) {
-      router.push(redirectUrl);
+      const destination =
+        explicitRedirect || (result.user?.role === "admin" ? "/admin" : "/");
+      router.push(destination);
     } else {
       setError(result?.message || result?.error || "Login failed. Please check credentials.");
     }

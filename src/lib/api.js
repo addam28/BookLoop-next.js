@@ -165,3 +165,49 @@ export const exchangesAPI = {
   },
   updateStatus: (id, status) => apiRequest(`/exchanges/${id}/status`, { method: "PATCH", body: { status } }),
 };
+
+export const adminAPI = {
+  getStats: () => apiRequest("/admin/stats", { method: "GET" }),
+  getUsers: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "" && v !== "all") query.append(k, v);
+    });
+    const qs = query.toString();
+    return apiRequest(`/admin/users${qs ? `?${qs}` : ""}`, { method: "GET" });
+  },
+  updateUserRole: (id, role) =>
+    apiRequest(`/admin/users/${id}/role`, { method: "PATCH", body: { role } }),
+  deleteUser: (id) => apiRequest(`/admin/users/${id}`, { method: "DELETE" }),
+  getBooks: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "" && v !== "all") query.append(k, v);
+    });
+    const qs = query.toString();
+    return apiRequest(`/admin/books${qs ? `?${qs}` : ""}`, { method: "GET" });
+  },
+  updateBookStatus: (id, status) =>
+    apiRequest(`/admin/books/${id}/status`, { method: "PATCH", body: { status } }),
+  deleteBook: (id) => apiRequest(`/admin/books/${id}`, { method: "DELETE" }),
+  getOrders: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "" && v !== "all") query.append(k, v);
+    });
+    const qs = query.toString();
+    return apiRequest(`/admin/orders${qs ? `?${qs}` : ""}`, { method: "GET" });
+  },
+  updateOrderStatus: (id, status) =>
+    apiRequest(`/admin/orders/${id}/status`, { method: "PATCH", body: { status } }),
+  getExchanges: (params = {}) => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "" && v !== "all") query.append(k, v);
+    });
+    const qs = query.toString();
+    return apiRequest(`/admin/exchanges${qs ? `?${qs}` : ""}`, { method: "GET" });
+  },
+  updateExchangeStatus: (id, status) =>
+    apiRequest(`/admin/exchanges/${id}/status`, { method: "PATCH", body: { status } }),
+};
