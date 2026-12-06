@@ -22,7 +22,6 @@ import {
   LayoutDashboard,
   MessageSquare,
   Shield,
-  Sun,
   Moon,
   Bell,
   CheckCheck,
@@ -187,28 +186,16 @@ export default function Navbar() {
 
           {/* Right Action Buttons */}
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {/* Theme Toggle Button (Light / Dark) */}
+            {/* Single Theme Toggle Button (Light / Dark) */}
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={
-                mounted
-                  ? theme === "dark"
-                    ? "Switch to Light Mode"
-                    : "Switch to Dark Mode"
-                  : "Toggle theme"
-              }
-              title={
-                mounted
-                  ? theme === "dark"
-                    ? "Switch to Light Mode"
-                    : "Switch to Dark Mode"
-                  : "Toggle theme"
-              }
-              className="relative p-1.5 sm:p-2 rounded-xl border border-stone-200/80 dark:border-slate-700 bg-stone-100/80 dark:bg-slate-800/90 text-amber-600 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-slate-700 hover:text-amber-700 dark:hover:text-amber-200 transition-all duration-300 cursor-pointer shrink-0"
+              aria-label="Toggle Theme"
+              title="Toggle Theme"
+              aria-pressed={mounted ? theme === "dark" : undefined}
+              className="relative p-1.5 sm:p-2 rounded-xl border border-stone-200/80 dark:border-slate-700 bg-stone-100/80 dark:bg-slate-800/90 text-stone-700 dark:text-amber-300 hover:bg-stone-200/70 dark:hover:bg-slate-700 hover:text-[#0F382C] dark:hover:text-amber-200 transition-colors duration-200 cursor-pointer shrink-0"
             >
-              <Sun className="w-4 h-4 sm:w-5 sm:h-5 block dark:hidden transition-transform duration-300" />
-              <Moon className="w-4 h-4 sm:w-5 sm:h-5 hidden dark:block transition-transform duration-300" />
+              <Moon className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
 
             {/* Notification Bell Icon & Dropdown */}
