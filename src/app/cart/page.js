@@ -21,6 +21,7 @@ import {
   Info,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function CartPage() {
   const router = useRouter();
@@ -235,6 +236,10 @@ export default function CartPage() {
                           src={item.coverImage}
                           alt={item.title}
                           className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                          }}
                         />
                       </div>
 

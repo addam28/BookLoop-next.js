@@ -48,7 +48,8 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useBookContext, normalizeOrderRecord } from "@/context/BookContext";
-import { sellerAPI } from "@/lib/api";
+import { sellerAPI, booksAPI } from "@/lib/api";
+import BookPhotoUploader, { resolveUploadedPhotoUrls } from "@/components/BookPhotoUploader";
 
 export default function SellerDashboardPage() {
   const router = useRouter();
@@ -129,6 +130,7 @@ export default function SellerDashboardPage() {
   }, [analytics, sellerBooks, contextSales]);
 
   // Add Book Form State (ADD NEW BOOK)
+  const [newBookPhotoItems, setNewBookPhotoItems] = useState([]);
   const [newBookForm, setNewBookForm] = useState({
     title: "",
     author: "",
@@ -138,7 +140,6 @@ export default function SellerDashboardPage() {
     price: "",
     originalPrice: "",
     condition: "Like New",
-    coverImage: "",
     listingType: "Sell", // 'Sell' | 'Exchange'
   });
 
@@ -154,35 +155,44 @@ export default function SellerDashboardPage() {
       return;
     }
 
-    const res = await addBook({
-      ...newBookForm,
-      ISBN: newBookForm.isbn || "",
-      availableForExchange: newBookForm.listingType === "Exchange",
-      coverImage:
-        newBookForm.coverImage.trim() ||
-        "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
-    });
+    try {
+      const uploadedUrls = await resolveUploadedPhotoUrls(
+        newBookPhotoItems,
+        booksAPI.uploadImages
+      );
 
-    if (res?.success) {
-      setNewBookForm({
-        title: "",
-        author: "",
-        isbn: "",
-        category: "Computer Science",
-        description: "",
-        price: "",
-        originalPrice: "",
-        condition: "Like New",
-        coverImage: "",
-        listingType: "Sell",
+      const res = await addBook({
+        ...newBookForm,
+        ISBN: newBookForm.isbn || "",
+        availableForExchange: newBookForm.listingType === "Exchange",
+        image: uploadedUrls[0] || undefined,
+        images: uploadedUrls,
       });
-      await loadAnalytics();
-      setActiveTab("my-books");
+
+      if (res?.success) {
+        setNewBookPhotoItems([]);
+        setNewBookForm({
+          title: "",
+          author: "",
+          isbn: "",
+          category: "Computer Science",
+          description: "",
+          price: "",
+          originalPrice: "",
+          condition: "Like New",
+          listingType: "Sell",
+        });
+        await loadAnalytics();
+        setActiveTab("my-books");
+      }
+    } catch (err) {
+      showToast(err.message || "Failed to upload images or publish book.", "error");
     }
   };
 
   // Edit Book Modal State
   const [editingBook, setEditingBook] = useState(null);
+  const [editPhotoItems, setEditPhotoItems] = useState([]);
   const [bookToDelete, setBookToDelete] = useState(null);
   const [editFormData, setEditFormData] = useState({
     title: "",
@@ -195,6 +205,19 @@ export default function SellerDashboardPage() {
 
   const handleOpenEdit = (book) => {
     setEditingBook(book);
+    const existingGallery = [
+      book.image || book.coverImage,
+      ...(Array.isArray(book.images) ? book.images : []),
+    ].filter(Boolean);
+    setEditPhotoItems(
+      [...new Set(existingGallery)].map((url, idx) => ({
+        id: `existing-${idx}-${Date.now()}`,
+        name: `Existing photo ${idx + 1}`,
+        previewUrl: url,
+        dataUrl: null,
+        remoteUrl: url,
+      }))
+    );
     setEditFormData({
       title: book.title,
       price: book.price,
@@ -209,17 +232,30 @@ export default function SellerDashboardPage() {
     e.preventDefault();
     if (!editingBook) return;
 
-    await updateBook(editingBook.id, {
-      title: editFormData.title,
-      price: Number(editFormData.price),
-      originalPrice: Number(editFormData.originalPrice),
-      condition: editFormData.condition,
-      status: String(editFormData.status).toLowerCase() === "sold" ? "sold" : "active",
-      description: editFormData.description,
-    });
+    try {
+      const uploadedUrls = await resolveUploadedPhotoUrls(
+        editPhotoItems,
+        booksAPI.uploadImages
+      );
 
-    setEditingBook(null);
-    await loadAnalytics();
+      await updateBook(editingBook.id, {
+        title: editFormData.title,
+        price: Number(editFormData.price),
+        originalPrice: Number(editFormData.originalPrice),
+        condition: editFormData.condition,
+        status: String(editFormData.status).toLowerCase() === "sold" ? "sold" : "active",
+        description: editFormData.description,
+        ...(uploadedUrls.length > 0
+          ? { image: uploadedUrls[0], images: uploadedUrls }
+          : {}),
+      });
+
+      setEditingBook(null);
+      setEditPhotoItems([]);
+      await loadAnalytics();
+    } catch (err) {
+      showToast(err.message || "Could not upload images or save changes.", "error");
+    }
   };
 
   // Real Seller Orders derived from MongoDB analytics + context sales
@@ -1160,8 +1196,8 @@ export default function SellerDashboardPage() {
                     <label className="block text-xs font-bold text-stone-700 mb-1.5">
                       Condition
                     </label>
-                    <div className="grid grid-cols-3 gap-3">
-                      {["Like New", "Good", "Acceptable"].map((cond) => (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {["New", "Like New", "Good", "Acceptable"].map((cond) => (
                         <label
                           key={cond}
                           className={`p-3 rounded-xl border text-center cursor-pointer text-xs font-bold transition-all ${
@@ -1184,19 +1220,9 @@ export default function SellerDashboardPage() {
                     </div>
                   </div>
 
-                  {/* Book Cover Image URL */}
+                  {/* Real Book Photo Uploader */}
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold text-stone-700 mb-1">
-                      Book Cover Image URL (Optional)
-                    </label>
-                    <input
-                      type="url"
-                      name="coverImage"
-                      value={newBookForm.coverImage}
-                      onChange={handleAddBookChange}
-                      placeholder="https://images.unsplash.com/... or leave blank for automatic cover"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
-                    />
+                    <BookPhotoUploader value={newBookPhotoItems} onChange={setNewBookPhotoItems} />
                   </div>
 
                   {/* Description */}
@@ -1799,7 +1825,7 @@ export default function SellerDashboardPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="p-6 space-y-4">
+            <form onSubmit={handleSaveEdit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
                   Book Title
@@ -1842,12 +1868,15 @@ export default function SellerDashboardPage() {
                     }
                     className="w-full px-3 py-2 text-xs rounded-xl border border-stone-200 bg-white focus:outline-none focus:border-[#0F382C]"
                   >
+                    <option value="New">New</option>
                     <option value="Like New">Like New</option>
                     <option value="Good">Good</option>
                     <option value="Acceptable">Acceptable</option>
                   </select>
                 </div>
               </div>
+
+              <BookPhotoUploader value={editPhotoItems} onChange={setEditPhotoItems} />
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">

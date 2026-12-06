@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { ordersAPI } from "@/lib/api";
 import { useBookContext, normalizeOrderRecord } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 const TRACKING_STEPS = [
   { key: "pending", label: "Order Placed", desc: "Order created and sent to student seller." },
@@ -337,6 +338,10 @@ export default function OrderTrackingDetailPage({ params }) {
                 src={order.coverImage}
                 alt={order.bookName}
                 className="w-20 h-28 rounded-xl object-cover border border-stone-200 shrink-0"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                }}
               />
               <div className="space-y-1.5">
                 <h3 className="font-bold text-stone-900 text-base">{order.bookName}</h3>

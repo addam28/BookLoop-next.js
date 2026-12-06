@@ -73,7 +73,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Operating Systems Principles (Galvin)",
-    coverImage: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780262033848-L.jpg",
     edition: "4th International Edition",
     semester: "Semester 3 / 4",
     seller: {
@@ -100,7 +100,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Designing Data-Intensive Applications",
-    coverImage: "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg",
     edition: "1st Edition (Reprint)",
     semester: "Open / Coding Clubs",
     seller: {
@@ -127,7 +127,7 @@ export const featuredBooksData = [
     condition: "Good",
     availableForExchange: false,
     exchangeWishlist: "None (Selling only)",
-    coverImage: "https://images.unsplash.com/photo-1509228468518-180dd4864904?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://images.unsplash.com/photo-1754304342359-be5a8901e198?auto=format&fit=crop&q=80&w=700",
     edition: "44th Revised Edition",
     semester: "Semesters 1, 2 & 3",
     seller: {
@@ -154,7 +154,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Deep Work by Cal Newport",
-    coverImage: "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780735211292-L.jpg",
     edition: "Paperback International",
     semester: "Personal Development",
     seller: {
@@ -181,7 +181,7 @@ export const featuredBooksData = [
     condition: "Good",
     availableForExchange: true,
     exchangeWishlist: "Word Power Made Easy by Norman Lewis",
-    coverImage: "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://images.unsplash.com/photo-1761546571631-a4d61b55cd2f?auto=format&fit=crop&q=80&w=700",
     edition: "Comprehensive Edition",
     semester: "CAT / Placement Prep",
     seller: {
@@ -208,7 +208,7 @@ export const featuredBooksData = [
     condition: "Acceptable",
     availableForExchange: true,
     exchangeWishlist: "Computer Networks by Tanenbaum",
-    coverImage: "https://images.unsplash.com/photo-1457369804613-52c61a468e7d?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780078022159-L.jpg",
     edition: "7th Edition (McGraw Hill)",
     semester: "Semester 4",
     seller: {
@@ -235,7 +235,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Automate the Boring Stuff with Python",
-    coverImage: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9781718502703-L.jpg",
     edition: "3rd Edition",
     semester: "Semester 1 & 2 / Open",
     seller: {
@@ -262,7 +262,7 @@ export const featuredBooksData = [
     condition: "Good",
     availableForExchange: true,
     exchangeWishlist: "Irodov Problems in General Physics",
-    coverImage: "https://images.unsplash.com/photo-1476275466078-4007374efbbe?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://images.unsplash.com/photo-1732304722020-be33345c00c3?auto=format&fit=crop&q=80&w=700",
     edition: "Latest Golden Jubilee Edition",
     semester: "Class 11 & 12 / JEE",
     seller: {
@@ -289,7 +289,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Computer Organization & Architecture (Stallings)",
-    coverImage: "https://images.unsplash.com/photo-1495446815901-a7297e633e8d?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://images.unsplash.com/photo-1642952469120-eed4b65104be?auto=format&fit=crop&q=80&w=700",
     edition: "10th Edition",
     semester: "Semester 4",
     seller: {
@@ -316,7 +316,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Norwegian Wood by Haruki Murakami",
-    coverImage: "https://images.unsplash.com/photo-1463320726281-696a485928c7?auto=format&fit=crop&q=80&w=600",
+    coverImage: "https://images.unsplash.com/photo-1532543307581-8b01a7ff954f?auto=format&fit=crop&q=80&w=700",
     edition: "25th Anniversary Collector Edition",
     semester: "Open / Leisure",
     seller: {

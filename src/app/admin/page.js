@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 import { adminAPI } from "@/lib/api";
+import { BOOK_FALLBACK_IMAGE, resolveBookGallery } from "@/lib/bookImages";
 
 const ORDER_STATUSES = ["pending", "confirmed", "completed", "cancelled"];
 const EXCHANGE_STATUSES = ["pending", "accepted", "rejected", "completed"];
@@ -795,12 +796,13 @@ export default function AdminDashboardPage() {
                               <td className="py-3.5 px-5">
                                 <div className="flex items-center gap-3">
                                   <img
-                                    src={
-                                      book.image ||
-                                      "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=120"
-                                    }
+                                    src={resolveBookGallery(book).primary}
                                     alt={book.title}
                                     className="w-10 h-14 rounded-lg object-cover border border-stone-200 shrink-0"
+                                    onError={(e) => {
+                                      e.currentTarget.onerror = null;
+                                      e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                                    }}
                                   />
                                   <div className="min-w-0 max-w-[220px]">
                                     <p className="font-bold text-stone-900 truncate">{book.title}</p>

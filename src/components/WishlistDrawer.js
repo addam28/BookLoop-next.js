@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 import { featuredBooksData } from "@/data/booksData";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function WishlistDrawer() {
   const {
@@ -102,6 +103,10 @@ export default function WishlistDrawer() {
                     src={book.coverImage}
                     alt={book.title}
                     className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                    }}
                   />
                 </div>
 

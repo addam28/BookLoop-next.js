@@ -19,6 +19,7 @@ import {
   Tag,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function IsbnSearch({ isStandalone = false }) {
   const [isbnInput, setIsbnInput] = useState("");
@@ -304,9 +305,8 @@ export default function IsbnSearch({ isStandalone = false }) {
                     alt={bookResult.title}
                     className="w-full h-full object-cover"
                     onError={(e) => {
-                      // fallback to standard openlibrary placeholder
-                      e.target.onerror = null;
-                      e.target.src = "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=400";
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = BOOK_FALLBACK_IMAGE;
                     }}
                   />
                 </div>

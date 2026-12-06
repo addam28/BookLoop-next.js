@@ -135,6 +135,7 @@ export const booksAPI = {
     return apiRequest(`/books/my-listings${query ? `?${query}` : ""}`, { method: "GET" });
   },
   create: (bookData) => apiRequest("/books", { method: "POST", body: bookData }),
+  uploadImages: (images) => apiRequest("/books/upload-images", { method: "POST", body: { images } }),
   update: (id, bookData) => apiRequest(`/books/${id}`, { method: "PUT", body: bookData }),
   delete: (id) => apiRequest(`/books/${id}`, { method: "DELETE" }),
 };

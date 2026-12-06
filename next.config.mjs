@@ -23,6 +23,14 @@ const nextConfig = {
         protocol: "https",
         hostname: "openlibrary.org",
       },
+      {
+        protocol: "http",
+        hostname: "localhost",
+      },
+      {
+        protocol: "https",
+        hostname: "**.onrender.com",
+      },
     ],
   },
 };

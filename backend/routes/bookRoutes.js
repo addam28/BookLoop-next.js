@@ -7,7 +7,8 @@ const {
   getMyListings,
   createBook,
   updateBook,
-  deleteBook
+  deleteBook,
+  uploadBookImages
 } = require('../controllers/bookController');
 
 const { protect } = require('../middleware/authMiddleware');
@@ -21,6 +22,7 @@ router.get('/my-listings', protect, getMyListings);
 router.get('/:id', getBookById);
 
 // Protected routes (require valid JWT in cookie or Authorization header)
+router.post('/upload-images', protect, uploadBookImages);
 router.post('/', protect, createBook);
 router.put('/:id', protect, updateBook);
 router.delete('/:id', protect, deleteBook);

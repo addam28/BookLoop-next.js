@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { exchangesAPI } from "@/lib/api";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE, resolveBookGallery } from "@/lib/bookImages";
 
 const PROGRESS_STEPS = [
   { key: "pending", label: "Request Sent", desc: "Waiting for the book owner to review." },
@@ -264,9 +265,13 @@ export default function ExchangeDetailPage() {
             {exchange.requestedBook ? (
               <div className="flex items-start gap-4">
                 <img
-                  src={exchange.requestedBook.image}
+                  src={resolveBookGallery(exchange.requestedBook).primary}
                   alt={exchange.requestedBook.title}
                   className="w-16 h-22 rounded-lg object-cover border border-stone-200 shrink-0"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                  }}
                 />
                 <div className="min-w-0 space-y-1">
                   <Link
@@ -294,9 +299,13 @@ export default function ExchangeDetailPage() {
             {exchange.offeredBook ? (
               <div className="flex items-start gap-4">
                 <img
-                  src={exchange.offeredBook.image}
+                  src={resolveBookGallery(exchange.offeredBook).primary}
                   alt={exchange.offeredBook.title}
                   className="w-16 h-22 rounded-lg object-cover border border-stone-200 shrink-0"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                  }}
                 />
                 <div className="min-w-0 space-y-1">
                   <Link

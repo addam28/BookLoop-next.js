@@ -7,7 +7,7 @@ export const initialExchangeRequests = [
       id: "book-1",
       title: "Introduction to Algorithms (CLRS 3rd Ed)",
       coverImage:
-        "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600",
+        "https://covers.openlibrary.org/b/isbn/9780262033848-L.jpg",
       ownerName: "Aarav Sharma",
       condition: "Like New",
       exchangePreference: "Operating Systems by Silberschatz or Computer Networks by Tanenbaum",
@@ -17,7 +17,7 @@ export const initialExchangeRequests = [
       title: "Operating System Concepts (10th Ed)",
       author: "Silberschatz, Galvin",
       coverImage:
-        "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=600",
+        "https://images.unsplash.com/photo-1642952469120-eed4b65104be?auto=format&fit=crop&q=80&w=700",
       condition: "Good",
     },
     senderName: "Devansh Gupta",
@@ -38,7 +38,7 @@ export const initialExchangeRequests = [
       id: "book-2",
       title: "Clean Code: Agile Software Craftsmanship",
       coverImage:
-        "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&q=80&w=600",
+        "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg",
       ownerName: "Aarav Sharma",
       condition: "Like New",
       exchangePreference: "Design Patterns (GoF) or Refactoring by Martin Fowler",
@@ -48,7 +48,7 @@ export const initialExchangeRequests = [
       title: "Design Patterns: Elements of Reusable Object-Oriented Software",
       author: "Erich Gamma, Richard Helm",
       coverImage:
-        "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&q=80&w=600",
+        "https://images.unsplash.com/photo-1672309558498-cfcc89afff25?auto=format&fit=crop&q=80&w=700",
       condition: "Like New",
     },
     senderName: "Priya Nair",

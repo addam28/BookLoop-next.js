@@ -17,7 +17,7 @@ export const initialConversations = [
       price: 650,
       condition: "Like New",
       coverImage:
-        "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&q=80&w=300",
+        "https://covers.openlibrary.org/b/isbn/9780262033848-L.jpg",
     },
     unread: 1,
     messages: [
@@ -64,7 +64,7 @@ export const initialConversations = [
       price: 499,
       condition: "Good",
       coverImage:
-        "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&q=80&w=300",
+        "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg",
     },
     unread: 0,
     messages: [
@@ -111,7 +111,7 @@ export const initialConversations = [
       price: 340,
       condition: "Acceptable",
       coverImage:
-        "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&q=80&w=300",
+        "https://covers.openlibrary.org/b/isbn/9781718502703-L.jpg",
     },
     unread: 2,
     messages: [
@@ -150,7 +150,7 @@ export const initialConversations = [
       price: 520,
       condition: "Like New",
       coverImage:
-        "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=300",
+        "https://images.unsplash.com/photo-1642952469120-eed4b65104be?auto=format&fit=crop&q=80&w=700",
     },
     unread: 0,
     messages: [

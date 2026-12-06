@@ -17,6 +17,8 @@ import {
   Barcode,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import BookPhotoUploader, { resolveUploadedPhotoUrls } from "@/components/BookPhotoUploader";
+import { booksAPI } from "@/lib/api";
 
 function SellContent() {
   const searchParams = useSearchParams();
@@ -42,10 +44,9 @@ function SellContent() {
     exchangeWishlist: "",
     meetupLocation: "Central Library Fountain or Main Canteen",
     description: queryPublisher ? `Publisher: ${queryPublisher}` : "",
-    coverImage: "",
-    extraImages: "",
   });
 
+  const [photoItems, setPhotoItems] = useState([]);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [createdBook, setCreatedBook] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -80,13 +81,10 @@ function SellContent() {
       return;
     }
 
-    const extraUrls = (formData.extraImages || "")
-      .split(/[\n,]+/)
-      .map((u) => u.trim())
-      .filter(Boolean);
-
     setSubmitting(true);
     try {
+      const uploadedUrls = await resolveUploadedPhotoUrls(photoItems, booksAPI.uploadImages);
+
       if (addBook) {
         const res = await addBook({
           title: formData.title,
@@ -103,8 +101,8 @@ function SellContent() {
           exchangeWishlist: formData.exchangeWishlist || "",
           meetupLocation: formData.meetupLocation || "Central Library Lawn",
           description: formData.description || "Student verified copy.",
-          image: formData.coverImage.trim() || undefined,
-          images: extraUrls,
+          image: uploadedUrls[0] || undefined,
+          images: uploadedUrls,
         });
         if (!res?.success) return;
         setCreatedBook(res.book || null);
@@ -112,6 +110,8 @@ function SellContent() {
 
       setIsSubmitted(true);
       showToast(`"${formData.title}" published! Live on Explore Books & Dashboard.`, "success");
+    } catch (err) {
+      showToast(err.message || "Failed to upload photos or publish listing.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -154,6 +154,14 @@ function SellContent() {
             Your listing for <strong className="text-stone-900">"{formData.title}"</strong> by {formData.author} is now live in the campus catalog for ₹{formData.sellingPrice}.
           </p>
           <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+            {createdBook?._id && (
+              <Link
+                href={`/books/${createdBook._id}`}
+                className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow hover:bg-emerald-700 transition-colors"
+              >
+                View Book Page
+              </Link>
+            )}
             <Link
               href="/books"
               className="px-6 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow hover:bg-[#144838] transition-colors"
@@ -170,6 +178,8 @@ function SellContent() {
               type="button"
               onClick={() => {
                 setIsSubmitted(false);
+                setCreatedBook(null);
+                setPhotoItems([]);
                 setFormData({
                   title: "",
                   author: "",
@@ -440,35 +450,8 @@ function SellContent() {
               )}
             </div>
 
-            {/* Gallery Image URLs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Primary Cover Image URL (Optional)
-                </label>
-                <input
-                  type="url"
-                  name="coverImage"
-                  value={formData.coverImage}
-                  onChange={handleChange}
-                  placeholder="https://images.unsplash.com/..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Additional Gallery Photos (Comma-separated URLs)
-                </label>
-                <input
-                  type="text"
-                  name="extraImages"
-                  value={formData.extraImages}
-                  onChange={handleChange}
-                  placeholder="https://...back-cover.jpg, https://...pages.jpg"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs sm:text-sm focus:outline-none focus:border-[#0F382C]"
-                />
-              </div>
-            </div>
+            {/* Real Book Photo Uploader (Device Files & URLs) */}
+            <BookPhotoUploader value={photoItems} onChange={setPhotoItems} />
 
             {/* Meetup Location */}
             <div>

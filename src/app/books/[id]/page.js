@@ -31,6 +31,7 @@ import {
 import { booksAPI, reviewsAPI } from "@/lib/api";
 import { useBookContext, normalizeBookRecord } from "@/context/BookContext";
 import BookCard from "@/components/BookCard";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 function StarRow({ value, size = "w-4 h-4", interactive = false, onSelect }) {
   return (
@@ -406,8 +407,8 @@ export default function BookDetailPage() {
                 isSold ? "grayscale-[40%] opacity-80" : ""
               }`}
               onError={(e) => {
-                e.currentTarget.src =
-                  "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600";
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = BOOK_FALLBACK_IMAGE;
               }}
             />
 
@@ -469,7 +470,15 @@ export default function BookDetailPage() {
                         : "border-stone-200 opacity-75 hover:opacity-100"
                     }`}
                   >
-                    <img src={imgUrl} alt={`${book.title} view ${idx + 1}`} className="w-full h-full object-cover" />
+                    <img
+                      src={imgUrl}
+                      alt={`${book.title} view ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                      }}
+                    />
                   </button>
                 ))}
               </div>

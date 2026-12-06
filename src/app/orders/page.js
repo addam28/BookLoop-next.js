@@ -16,6 +16,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 const STATUS_BADGES = {
   pending: "bg-amber-100 text-amber-900 border-amber-200",
@@ -219,6 +220,10 @@ export default function OrdersPage() {
                           src={ord.coverImage}
                           alt={ord.bookName}
                           className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                          }}
                         />
                         {isTerminalStop && (
                           <div className="absolute inset-0 bg-stone-950/70 flex items-center justify-center text-[9px] font-black text-rose-300 uppercase">

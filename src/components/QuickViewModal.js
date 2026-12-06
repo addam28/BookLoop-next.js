@@ -19,6 +19,7 @@ import {
   Share2,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function QuickViewModal() {
   const router = useRouter();
@@ -118,6 +119,10 @@ export default function QuickViewModal() {
                 src={quickViewBook.coverImage}
                 alt={quickViewBook.title}
                 className="w-full h-full object-cover"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                }}
               />
               <div className="absolute top-3 left-3 z-20">
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#0F382C] text-amber-300 shadow">

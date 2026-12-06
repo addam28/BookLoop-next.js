@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { booksAPI } from "@/lib/api";
 import { useBookContext, normalizeBookRecord } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 const STATUS_BADGES = {
   pending: "bg-amber-100 text-amber-900 border-amber-200",
@@ -296,6 +297,10 @@ export default function ExchangePage() {
                               src={book.coverImage}
                               alt={book.title}
                               className="w-full h-full object-cover"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                              }}
                             />
                           </Link>
 

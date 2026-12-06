@@ -10,11 +10,11 @@ import {
   exchangesAPI,
   notificationsAPI,
 } from '@/lib/api';
+import { BOOK_FALLBACK_IMAGE, resolveBookGallery } from '@/lib/bookImages';
 
 const BookContext = createContext(null);
 
-const DEFAULT_BOOK_COVER =
-  'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600';
+const DEFAULT_BOOK_COVER = BOOK_FALLBACK_IMAGE;
 
 const ORDER_STATUS_LABELS = {
   pending: 'Order Placed',
@@ -27,12 +27,9 @@ const ORDER_STATUS_LABELS = {
 
 export function normalizeBookRecord(b) {
   if (!b) return null;
-  const primaryImage = b.image || b.coverImage || DEFAULT_BOOK_COVER;
-  const gallery = [
-    primaryImage,
-    ...(Array.isArray(b.images) ? b.images : []),
-  ].filter(Boolean);
-  const uniqueGallery = [...new Set(gallery)];
+  const resolved = resolveBookGallery(b);
+  const primaryImage = resolved.primary || DEFAULT_BOOK_COVER;
+  const uniqueGallery = resolved.gallery?.length ? resolved.gallery : [primaryImage];
   const priceNum = Number(b.price) || 0;
   const origNum = b.originalPrice ? Number(b.originalPrice) : Math.round(priceNum * 1.4);
   const discountPct =
@@ -77,7 +74,14 @@ export function normalizeOrderRecord(o) {
     bookName: bookObj?.title || o.bookName || o.title || 'Book Listing',
     title: bookObj?.title || o.title || o.bookName || 'Book Listing',
     author: bookObj?.author || o.author || 'Campus Author',
-    coverImage: bookObj?.coverImage || o.coverImage || DEFAULT_BOOK_COVER,
+    coverImage:
+      bookObj?.coverImage ||
+      resolveBookGallery({
+        title: o.bookName || o.title,
+        category: bookObj?.category,
+        image: o.coverImage,
+        images: [],
+      }).primary,
     bookId: bookObj?._id || o.book,
     price: amount,
     totalPrice: amount,

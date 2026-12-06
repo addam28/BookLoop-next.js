@@ -14,6 +14,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function BookCard({ book }) {
   const { toggleWishlist, isWishlisted, addToCart, setQuickViewBook } =
@@ -99,8 +100,8 @@ export default function BookCard({ book }) {
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             loading="lazy"
             onError={(e) => {
-              e.currentTarget.src =
-                "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=600";
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = BOOK_FALLBACK_IMAGE;
             }}
           />
 

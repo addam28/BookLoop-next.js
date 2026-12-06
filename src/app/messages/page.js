@@ -25,6 +25,7 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SEED CONVERSATIONS
@@ -47,7 +48,7 @@ const SEED_CONVERSATIONS = [
       price: 650,
       condition: "Like New",
       coverImage:
-        "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&q=80&w=300",
+        "https://covers.openlibrary.org/b/isbn/9780262033848-L.jpg",
     },
     unread: 1,
     messages: [
@@ -94,7 +95,7 @@ const SEED_CONVERSATIONS = [
       price: 499,
       condition: "Good",
       coverImage:
-        "https://images.unsplash.com/photo-1532012164546-f432f2e3777a?auto=format&fit=crop&q=80&w=300",
+        "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg",
     },
     unread: 0,
     messages: [
@@ -141,7 +142,7 @@ const SEED_CONVERSATIONS = [
       price: 340,
       condition: "Acceptable",
       coverImage:
-        "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&q=80&w=300",
+        "https://covers.openlibrary.org/b/isbn/9781718502703-L.jpg",
     },
     unread: 2,
     messages: [
@@ -180,7 +181,7 @@ const SEED_CONVERSATIONS = [
       price: 520,
       condition: "Like New",
       coverImage:
-        "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=300",
+        "https://images.unsplash.com/photo-1642952469120-eed4b65104be?auto=format&fit=crop&q=80&w=700",
     },
     unread: 0,
     messages: [
@@ -669,6 +670,10 @@ function MessagesContent() {
                           src={selectedConv.book.coverImage}
                           alt={selectedConv.book.title}
                           className="w-full h-full object-cover"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                          }}
                         />
                       </div>
                       <div className="min-w-0">

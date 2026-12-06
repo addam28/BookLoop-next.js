@@ -1,6 +1,19 @@
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Book = require('../models/Book');
 const { notifyWishlistPriceChange } = require('../utils/notificationService');
+const { selectDefaultBookImage } = require('../utils/bookImages');
+
+const UPLOAD_DIR = path.join(__dirname, '../uploads/books');
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB per file
+const ALLOWED_MIME_EXT = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp'
+};
 
 // Safe projection for populated seller fields (never expose password, roles, etc.)
 const SELLER_SAFE_FIELDS = 'name email department semester university studentId avatar';
@@ -315,7 +328,15 @@ const createBook = async (req, res, next) => {
 
     const primaryImageInput = (image || coverImage || '').trim();
     const galleryImages = sanitizeImagesList(images, primaryImageInput);
-    const primaryImage = primaryImageInput || galleryImages[0] || undefined;
+    const resolvedPrimary =
+      primaryImageInput ||
+      galleryImages[0] ||
+      selectDefaultBookImage({
+        title: title.trim(),
+        category: category.trim(),
+        ISBN: (ISBN || isbn || '').trim()
+      });
+    const finalGallery = galleryImages.length > 0 ? galleryImages : [resolvedPrimary];
 
     const newBook = await Book.create({
       title: title.trim(),
@@ -326,8 +347,8 @@ const createBook = async (req, res, next) => {
       condition: condition || 'Good',
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : null,
-      image: primaryImage,
-      images: galleryImages,
+      image: resolvedPrimary,
+      images: finalGallery,
       availableForExchange: Boolean(availableForExchange),
       exchangeWishlist: exchangeWishlist ? exchangeWishlist.trim() : '',
       edition: edition ? edition.trim() : '',
@@ -507,11 +528,101 @@ const deleteBook = async (req, res, next) => {
   }
 };
 
+/**
+ * @desc    Upload seller-captured physical book photos (stored under /uploads/books)
+ * @route   POST /api/books/upload-images
+ * @access  Private (Authenticated Seller)
+ */
+const uploadBookImages = async (req, res, next) => {
+  try {
+    const { images } = req.body;
+
+    if (!Array.isArray(images) || images.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Please provide at least one image to upload.', statusCode: 400 }
+      });
+    }
+
+    if (images.length > 6) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Maximum 6 photos can be uploaded per book listing.', statusCode: 400 }
+      });
+    }
+
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const uploadedUrls = [];
+
+    for (let i = 0; i < images.length; i += 1) {
+      const item = images[i];
+      const dataUrl = typeof item === 'string' ? item : item?.dataUrl;
+
+      if (typeof dataUrl !== 'string') {
+        return res.status(400).json({
+          success: false,
+          error: { message: `Invalid image payload at index ${i}.`, statusCode: 400 }
+        });
+      }
+
+      const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/);
+      if (!match) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'Invalid image format. Only JPEG, PNG, and WebP images are supported.',
+            statusCode: 400
+          }
+        });
+      }
+
+      const mimeType = match[1].toLowerCase();
+      const ext = ALLOWED_MIME_EXT[mimeType];
+      if (!ext) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: `Unsupported image type "${mimeType}". Allowed: JPEG, PNG, WebP.`,
+            statusCode: 400
+          }
+        });
+      }
+
+      const buffer = Buffer.from(match[2], 'base64');
+      if (buffer.length === 0 || buffer.length > MAX_IMAGE_BYTES) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'Each uploaded image must be between 1 byte and 5 MB.',
+            statusCode: 400
+          }
+        });
+      }
+
+      const safeUserId = String(req.user._id).replace(/[^a-zA-Z0-9]/g, '');
+      const filename = `book-${safeUserId}-${Date.now()}-${i}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+      fs.writeFileSync(path.join(UPLOAD_DIR, filename), buffer);
+      uploadedUrls.push(`${baseUrl}/uploads/books/${filename}`);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: `${uploadedUrls.length} image(s) uploaded successfully.`,
+      urls: uploadedUrls,
+      images: uploadedUrls
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getBooks,
   getBookById,
   getMyListings,
   createBook,
   updateBook,
-  deleteBook
+  deleteBook,
+  uploadBookImages
 };
