@@ -337,3 +337,40 @@ html.dark .book-shadow-hover {
     color: #111827 !important;
   }
 }
+
+/* =========================================================================
+   Infinite Book Cover Strip (Right-to-Left Seamless Marquee)
+   ========================================================================= */
+@keyframes bookloop-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.bookloop-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: bookloop-marquee 52s linear infinite;
+}
+
+.bookloop-marquee-viewport:hover .bookloop-marquee-track,
+.bookloop-marquee-viewport:focus-within .bookloop-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bookloop-marquee-viewport {
+    overflow-x: auto;
+  }
+  .bookloop-marquee-track {
+    animation: none;
+    transform: none;
+  }
+  .bookloop-marquee-duplicate {
+    display: none;
+  }
+}

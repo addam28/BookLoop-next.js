@@ -29,11 +29,8 @@ export default function CategoryCard({ category }) {
   return (
     <Link
       href={`/books?cat=${category.id}`}
-      className="group relative bg-white rounded-2xl p-6 border border-stone-200/90 shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col justify-between overflow-hidden"
+      className="group bg-white rounded-2xl p-6 border border-stone-200/90 shadow-xs hover:shadow-md hover:border-stone-300 transition-all duration-200 flex flex-col justify-between overflow-hidden"
     >
-      {/* Subtle background glow on hover */}
-      <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-amber-100/40 to-emerald-100/30 dark:from-amber-500/10 dark:to-emerald-500/10 rounded-bl-full pointer-events-none transition-all duration-300 group-hover:scale-125" />
-
       <div>
         {/* Top bar with Icon and Count badge */}
         <div className="flex items-start justify-between mb-4">

@@ -64,7 +64,159 @@ const KNOWN_ISBN_COVERS = {
   "9780143452126": "https://covers.openlibrary.org/b/isbn/9780143452126-L.jpg",
   "9780078022159": "https://covers.openlibrary.org/b/isbn/9780078022159-L.jpg",
   "9781718502703": "https://covers.openlibrary.org/b/isbn/9781718502703-L.jpg",
+  "9781119456339": "https://covers.openlibrary.org/b/isbn/9781119456339-L.jpg",
+  "9780133594140": "https://covers.openlibrary.org/b/isbn/9780133594140-L.jpg",
+  "9781449373320": "https://covers.openlibrary.org/b/isbn/9781449373320-L.jpg",
+  "9780134685991": "https://covers.openlibrary.org/b/isbn/9780134685991-L.jpg",
+  "9780596009205": "https://covers.openlibrary.org/b/isbn/9780596009205-L.jpg",
+  "9781617292231": "https://covers.openlibrary.org/b/isbn/9781617292231-L.jpg",
+  "9780321878960": "https://covers.openlibrary.org/b/isbn/9780321878960-L.jpg",
+  "9783319110790": "https://covers.openlibrary.org/b/isbn/9783319110790-L.jpg",
+  "9781118230718": "https://covers.openlibrary.org/b/isbn/9781118230718-L.jpg",
+  "9780465023820": "https://covers.openlibrary.org/b/isbn/9780465023820-L.jpg",
+  "9780199339136": "https://covers.openlibrary.org/b/isbn/9780199339136-L.jpg",
+  "9780199270293": "https://covers.openlibrary.org/b/isbn/9780199270293-L.jpg",
+  "9780804139298": "https://covers.openlibrary.org/b/isbn/9780804139298-L.jpg",
+  "9781455586691": "https://covers.openlibrary.org/b/isbn/9781455586691-L.jpg",
+  "9780984782857": "https://covers.openlibrary.org/b/isbn/9780984782857-L.jpg",
+  "9780062315007": "https://covers.openlibrary.org/b/isbn/9780062315007-L.jpg",
+  "9781612680194": "https://covers.openlibrary.org/b/isbn/9781612680194-L.jpg",
 };
+
+// Verified genuine covers & textbook photography across all core student disciplines
+export const MARQUEE_BOOK_COVERS = [
+  {
+    key: "clrs",
+    title: "Introduction to Algorithms (CLRS)",
+    category: "Data Structures & Algorithms",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780262033848-L.jpg",
+  },
+  {
+    key: "clean-code",
+    title: "Clean Code",
+    category: "Programming",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg",
+  },
+  {
+    key: "os-concepts",
+    title: "Operating System Concepts",
+    category: "Computer Science",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9781119456339-L.jpg",
+  },
+  {
+    key: "halliday-physics",
+    title: "Fundamentals of Physics",
+    category: "Physics",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9781118230718-L.jpg",
+  },
+  {
+    key: "python-crash",
+    title: "Python Crash Course",
+    category: "Java & Python",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9781718502703-L.jpg",
+  },
+  {
+    key: "thomas-calculus",
+    title: "Thomas' Calculus",
+    category: "Mathematics",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780321878960-L.jpg",
+  },
+  {
+    key: "sedra-circuits",
+    title: "Microelectronic Circuits",
+    category: "Engineering",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780199339136-L.jpg",
+  },
+  {
+    key: "clayden-chemistry",
+    title: "Organic Chemistry (Clayden)",
+    category: "Chemistry",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780199270293-L.jpg",
+  },
+  {
+    key: "effective-java",
+    title: "Effective Java",
+    category: "Java & Python",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780134685991-L.jpg",
+  },
+  {
+    key: "psychology-money",
+    title: "The Psychology of Money",
+    category: "Business & Management",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780143452126-L.jpg",
+  },
+  {
+    key: "cracking-coding",
+    title: "Cracking the Coding Interview",
+    category: "Competitive Exams",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780984782857-L.jpg",
+  },
+  {
+    key: "kurose-networks",
+    title: "Computer Networking",
+    category: "Computer Science",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780133594140-L.jpg",
+  },
+  {
+    key: "dbms-korth",
+    title: "Database System Concepts",
+    category: "Computer Science",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780078022159-L.jpg",
+  },
+  {
+    key: "grokking-algo",
+    title: "Grokking Algorithms",
+    category: "Data Structures & Algorithms",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9781617292231-L.jpg",
+  },
+  {
+    key: "linear-algebra",
+    title: "Linear Algebra Done Right",
+    category: "Mathematics",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9783319110790-L.jpg",
+  },
+  {
+    key: "alchemist",
+    title: "The Alchemist",
+    category: "Fiction & Novels",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780062315007-L.jpg",
+  },
+  {
+    key: "zero-to-one",
+    title: "Zero to One",
+    category: "Business & Management",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780804139298-L.jpg",
+  },
+  {
+    key: "sapiens",
+    title: "Sapiens",
+    category: "Non-Fiction",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780062316097-L.jpg",
+  },
+];
+
+const CONFIGURED_IMAGE_HOSTS = [
+  "images.unsplash.com",
+  "m.media-amazon.com",
+  "images-na.ssl-images-amazon.com",
+  "covers.openlibrary.org",
+  "openlibrary.org",
+  "localhost",
+];
+
+export function isConfiguredNextImageHost(url) {
+  if (!url || typeof url !== "string") return false;
+  if (url.startsWith("/")) return true;
+  try {
+    const parsed = new URL(url);
+    return (
+      CONFIGURED_IMAGE_HOSTS.includes(parsed.hostname) ||
+      parsed.hostname.endsWith(".onrender.com")
+    );
+  } catch {
+    return false;
+  }
+}
 
 const CATEGORY_PHOTO_POOLS = {
   programming: [

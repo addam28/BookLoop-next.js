@@ -31,9 +31,9 @@ export function normalizeBookRecord(b) {
   const primaryImage = resolved.primary || DEFAULT_BOOK_COVER;
   const uniqueGallery = resolved.gallery?.length ? resolved.gallery : [primaryImage];
   const priceNum = Number(b.price) || 0;
-  const origNum = b.originalPrice ? Number(b.originalPrice) : Math.round(priceNum * 1.4);
+  const origNum = b.originalPrice ? Number(b.originalPrice) : null;
   const discountPct =
-    origNum > priceNum && origNum > 0
+    origNum && origNum > priceNum && origNum > 0
       ? `${Math.round(((origNum - priceNum) / origNum) * 100)}% off`
       : b.discount || '';
 

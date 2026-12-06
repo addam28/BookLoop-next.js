@@ -289,7 +289,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Computer Organization & Architecture (Stallings)",
-    coverImage: "https://images.unsplash.com/photo-1642952469120-eed4b65104be?auto=format&fit=crop&q=80&w=700",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9781119456339-L.jpg",
     edition: "10th Edition",
     semester: "Semester 4",
     seller: {
@@ -316,7 +316,7 @@ export const featuredBooksData = [
     condition: "Like New",
     availableForExchange: true,
     exchangeWishlist: "Norwegian Wood by Haruki Murakami",
-    coverImage: "https://images.unsplash.com/photo-1532543307581-8b01a7ff954f?auto=format&fit=crop&q=80&w=700",
+    coverImage: "https://covers.openlibrary.org/b/isbn/9780062315007-L.jpg",
     edition: "25th Anniversary Collector Edition",
     semester: "Open / Leisure",
     seller: {
