@@ -14,6 +14,8 @@ const notificationSchema = new mongoose.Schema(
         'order_received',
         'order_confirmed',
         'order_status_changed',
+        'order_pickup_ready',
+        'order_message',
         'exchange_received',
         'exchange_accepted',
         'exchange_rejected',

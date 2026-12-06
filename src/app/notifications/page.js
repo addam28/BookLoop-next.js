@@ -13,6 +13,8 @@ import {
   Loader2,
   ArrowRight,
   LogIn,
+  MessageSquare,
+  MapPin,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 
@@ -72,6 +74,8 @@ export default function NotificationsPage() {
     filter === "unread" ? notifications.filter((n) => !n.isRead) : notifications;
 
   const getTypeIcon = (type) => {
+    if (type === "order_message") return <MessageSquare className="w-4 h-4 text-emerald-700" />;
+    if (type === "order_pickup_ready") return <MapPin className="w-4 h-4 text-amber-600" />;
     if (type?.startsWith("order_")) return <Package className="w-4 h-4 text-amber-600" />;
     if (type?.startsWith("exchange_")) return <Repeat className="w-4 h-4 text-emerald-600" />;
     if (type === "wishlist_price_updated") return <Heart className="w-4 h-4 text-rose-500" />;

@@ -10,915 +10,758 @@ import {
   ArrowLeft,
   CheckCheck,
   BookOpen,
-  Clock,
-  Circle,
-  MoreVertical,
-  BookMarked,
   MapPin,
-  Info,
-  RotateCcw,
-  Sparkles,
-  Phone,
   ShieldCheck,
-  Tag,
-  User,
-  ShoppingBag,
+  Loader2,
+  LogIn,
+  AlertCircle,
+  ExternalLink,
 } from "lucide-react";
+import { chatsAPI } from "@/lib/api";
 import { useBookContext } from "@/context/BookContext";
-import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
+import { BOOK_FALLBACK_IMAGE, resolveBookGallery } from "@/lib/bookImages";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SEED CONVERSATIONS
-// ─────────────────────────────────────────────────────────────────────────────
-const SEED_CONVERSATIONS = [
-  {
-    id: "conv-1",
-    user: {
-      name: "Sneha Patel",
-      role: "Buyer", // Explicitly indicates whether this person is buyer or seller
-      dept: "IT 3rd Year",
-      college: "NIT Surat",
-      avatar:
-        "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120",
-      online: true,
-      phone: "+91 98765 12340",
-    },
-    book: {
-      title: "Introduction to Algorithms (CLRS)",
-      price: 650,
-      condition: "Like New",
-      coverImage:
-        "https://covers.openlibrary.org/b/isbn/9780262033848-L.jpg",
-    },
-    unread: 1,
-    messages: [
-      {
-        id: "m1",
-        senderRole: "Buyer",
-        senderName: "Sneha Patel",
-        text: "Hi Aarav! Is your CLRS Algorithms textbook still available for purchase?",
-        time: "10:15 AM",
-        date: "Today",
-      },
-      {
-        id: "m2",
-        senderRole: "Seller",
-        senderName: "You",
-        text: "Yes Sneha, it is available! Condition is Like New with zero pencil marks and all appendix pages intact.",
-        time: "10:18 AM",
-        date: "Today",
-      },
-      {
-        id: "m3",
-        senderRole: "Buyer",
-        senderName: "Sneha Patel",
-        text: "Awesome! Can we meet at the Central Library Lawn tomorrow around 3:00 PM for the handover?",
-        time: "10:20 AM",
-        date: "Today",
-      },
-    ],
-  },
-  {
-    id: "conv-2",
-    user: {
-      name: "Rohan Verma",
-      role: "Buyer",
-      dept: "Mech 2nd Year",
-      college: "IIT Roorkee",
-      avatar:
-        "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120",
-      online: false,
-      phone: "+91 98111 23456",
-    },
-    book: {
-      title: "Clean Code: Agile Software Craftsmanship",
-      price: 499,
-      condition: "Good",
-      coverImage:
-        "https://covers.openlibrary.org/b/isbn/9780132350884-L.jpg",
-    },
-    unread: 0,
-    messages: [
-      {
-        id: "m4",
-        senderRole: "Seller",
-        senderName: "You",
-        text: "Hey Rohan, sent over the meetup location for Clean Code.",
-        time: "Yesterday 4:45 PM",
-        date: "Yesterday",
-      },
-      {
-        id: "m5",
-        senderRole: "Buyer",
-        senderName: "Rohan Verma",
-        text: "Thanks for the deal yesterday! The book was in excellent condition. Really helped for my campus placement prep 🙏",
-        time: "Yesterday 5:05 PM",
-        date: "Yesterday",
-      },
-      {
-        id: "m6",
-        senderRole: "Seller",
-        senderName: "You",
-        text: "Glad to help! Happy coding and best of luck with your interviews! 📚",
-        time: "Yesterday 5:10 PM",
-        date: "Yesterday",
-      },
-    ],
-  },
-  {
-    id: "conv-3",
-    user: {
-      name: "Prof. Arvind Sen (Seller)",
-      role: "Seller",
-      dept: "CS Faculty & Research",
-      college: "Delhi Technological University",
-      avatar:
-        "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=120",
-      online: true,
-      phone: "+91 99000 88776",
-    },
-    book: {
-      title: "Python Crash Course: Hands-on Project Guide",
-      price: 340,
-      condition: "Acceptable",
-      coverImage:
-        "https://covers.openlibrary.org/b/isbn/9781718502703-L.jpg",
-    },
-    unread: 2,
-    messages: [
-      {
-        id: "m7",
-        senderRole: "Seller",
-        senderName: "Prof. Arvind Sen",
-        text: "Hello Aarav! I saw your inquiry regarding the Python Crash Course reference copy.",
-        time: "11:30 AM",
-        date: "2 days ago",
-      },
-      {
-        id: "m8",
-        senderRole: "Seller",
-        senderName: "Prof. Arvind Sen",
-        text: "You can collect it from CS Lab 3 during office hours (2 PM - 4 PM). Price is ₹340 via UPI or cash.",
-        time: "11:32 AM",
-        date: "2 days ago",
-      },
-    ],
-  },
-  {
-    id: "conv-4",
-    user: {
-      name: "Priya Nair",
-      role: "Buyer",
-      dept: "ECE Final Year",
-      college: "BITS Pilani",
-      avatar:
-        "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&q=80&w=120",
-      online: false,
-      phone: "+91 97777 55443",
-    },
-    book: {
-      title: "Operating System Concepts (Silberschatz)",
-      price: 520,
-      condition: "Like New",
-      coverImage:
-        "https://images.unsplash.com/photo-1642952469120-eed4b65104be?auto=format&fit=crop&q=80&w=700",
-    },
-    unread: 0,
-    messages: [
-      {
-        id: "m9",
-        senderRole: "Buyer",
-        senderName: "Priya Nair",
-        text: "Hi! Would you be open to exchanging your OS Dinosaur book for Computer Networks (Tanenbaum)?",
-        time: "3 days ago",
-        date: "3 days ago",
-      },
-      {
-        id: "m10",
-        senderRole: "Seller",
-        senderName: "You",
-        text: "Yes, absolutely! Tanenbaum Networks is on my semester wishlist. Let's arrange a book swap meetup.",
-        time: "3 days ago",
-        date: "3 days ago",
-      },
-      {
-        id: "m11",
-        senderRole: "Buyer",
-        senderName: "Priya Nair",
-        text: "Great! Let's swap at the campus North Canteen table #2 this Thursday. 🤝",
-        time: "3 days ago",
-        date: "3 days ago",
-      },
-    ],
-  },
-];
-
-const STORAGE_KEY = "bookloop_messages";
-
-function getFormattedTime() {
-  return new Date().toLocaleTimeString("en-IN", {
+function formatMsgTime(dateValue) {
+  if (!dateValue) return "";
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: true,
   });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// COMPONENT: MessagesContent
-// ─────────────────────────────────────────────────────────────────────────────
+function getOtherParticipant(conv, myUserId) {
+  const buyerId = String(conv?.buyer?._id || conv?.buyer || "");
+  const amIBuyer = buyerId === String(myUserId || "");
+  const other = amIBuyer ? conv?.seller : conv?.buyer;
+  const roleLabel = amIBuyer ? "Seller" : "Buyer";
+  const myRoleLabel = amIBuyer ? "Buyer" : "Seller";
+  return { other, roleLabel, myRoleLabel, amIBuyer };
+}
+
 function MessagesContent() {
   const searchParams = useSearchParams();
-  const convIdQuery = searchParams.get("convId");
-  const { currentUser, conversations: contextConversations } = useBookContext();
+  const convIdParam = searchParams.get("convId");
+  const bookIdParam = searchParams.get("bookId");
+  const orderIdParam = searchParams.get("orderId");
 
-  const [conversations, setConversations] = useState(SEED_CONVERSATIONS);
-  const [selectedId, setSelectedId] = useState(convIdQuery || "conv-1");
+  const { currentUser, authLoading, refreshChatUnread } = useBookContext();
+  const myUserId = currentUser?._id || currentUser?.id;
+
+  const [conversations, setConversations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [draftTarget, setDraftTarget] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [inputText, setInputText] = useState("");
-  const [showMobileChat, setShowMobileChat] = useState(Boolean(convIdQuery));
-  const [isTypingSimulated, setIsTypingSimulated] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState(null);
+  const [showMobileChat, setShowMobileChat] = useState(
+    Boolean(convIdParam || bookIdParam)
+  );
 
-  const messagesEndRef = useRef(null);
+  const listContainerRef = useRef(null);
   const inputRef = useRef(null);
 
-  // Sync with contextConversations or load from localStorage on mount
-  useEffect(() => {
-    if (contextConversations && contextConversations.length > 0) {
-      setConversations(contextConversations);
-      if (convIdQuery && contextConversations.some((c) => c.id === convIdQuery)) {
-        setSelectedId(convIdQuery);
-        setShowMobileChat(true);
-      }
-      return;
-    }
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setConversations(parsed);
-          if (convIdQuery && parsed.some((c) => c.id === convIdQuery)) {
-            setSelectedId(convIdQuery);
-            setShowMobileChat(true);
-          } else {
-            setSelectedId(parsed[0].id);
-          }
-        } else {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_CONVERSATIONS));
-        }
-      } else {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_CONVERSATIONS));
-      }
-    } catch (err) {
-      console.warn("Could not load messages from localStorage:", err);
-    }
-  }, [contextConversations, convIdQuery]);
+  const scrollChatBottom = useCallback(() => {
+    const el = listContainerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
 
-  // Save conversations to localStorage on update
-  const saveConversations = (updated) => {
-    setConversations(updated);
+  const markAsRead = useCallback(
+    async (conversationId) => {
+      if (!conversationId) return;
+      try {
+        await chatsAPI.markRead(conversationId);
+        setConversations((prev) =>
+          prev.map((c) =>
+            String(c._id) === String(conversationId) ? { ...c, unreadCount: 0 } : c
+          )
+        );
+        if (refreshChatUnread) refreshChatUnread();
+      } catch {
+        // non-blocking read sync
+      }
+    },
+    [refreshChatUnread]
+  );
+
+  const loadConversations = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!currentUser?.isLoggedIn) {
+        setConversations([]);
+        setLoading(false);
+        return;
+      }
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const res = await chatsAPI.getAll();
+        const list = Array.isArray(res?.conversations) ? res.conversations : [];
+        setConversations(list);
+
+        if (convIdParam && list.some((c) => String(c._id) === String(convIdParam))) {
+          setSelectedId(convIdParam);
+          setDraftTarget(null);
+          setShowMobileChat(true);
+        } else if (!selectedId && !bookIdParam && list.length > 0 && !silent) {
+          setSelectedId(list[0]._id);
+        } else if (
+          selectedId &&
+          !list.some((c) => String(c._id) === String(selectedId))
+        ) {
+          setSelectedId(list.length > 0 ? list[0]._id : null);
+        }
+      } catch (err) {
+        if (!silent) setError(err.message || "Unable to load your conversations.");
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [currentUser?.isLoggedIn, convIdParam, bookIdParam, selectedId]
+  );
+
+  // Resolve ?bookId=<id> target: if an existing thread has messages, select it;
+  // otherwise prepare a draftTarget WITHOUT saving anything empty in MongoDB.
+  useEffect(() => {
+    if (authLoading || !currentUser?.isLoggedIn || !bookIdParam) return;
+    let active = true;
+
+    const resolveBookChat = async () => {
+      try {
+        const res = await chatsAPI.startOrGet({
+          bookId: bookIdParam,
+          orderId: orderIdParam || undefined,
+        });
+        if (!active) return;
+
+        if (res?.conversation) {
+          const existing = res.conversation;
+          setConversations((prev) => {
+            const existsInList = prev.some(
+              (c) => String(c._id) === String(existing._id)
+            );
+            if (existsInList) {
+              return prev.map((c) =>
+                String(c._id) === String(existing._id) ? existing : c
+              );
+            }
+            return (existing.messages || []).length > 0 ? [existing, ...prev] : prev;
+          });
+          setSelectedId(existing._id);
+          setDraftTarget(null);
+          setShowMobileChat(true);
+        } else if (res?.draftTarget) {
+          setDraftTarget(res.draftTarget);
+          setSelectedId(null);
+          setShowMobileChat(true);
+        }
+      } catch (err) {
+        if (active) setError(err.message || "Could not open book conversation.");
+      }
+    };
+
+    resolveBookChat();
+    return () => {
+      active = false;
+    };
+  }, [authLoading, currentUser?.isLoggedIn, bookIdParam, orderIdParam]);
+
+  // Initial load on auth ready
+  useEffect(() => {
+    if (!authLoading) {
+      loadConversations();
+    }
+  }, [authLoading, loadConversations]);
+
+  // Real-time background polling (4s) while tab is visible
+  useEffect(() => {
+    if (authLoading || !currentUser?.isLoggedIn) return undefined;
+    const poll = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      try {
+        const res = await chatsAPI.getAll();
+        const list = Array.isArray(res?.conversations) ? res.conversations : [];
+        setConversations(list);
+
+        if (selectedId) {
+          const activeConv = list.find((c) => String(c._id) === String(selectedId));
+          if (activeConv && (activeConv.unreadCount || 0) > 0) {
+            markAsRead(activeConv._id);
+          }
+        }
+      } catch {
+        // silent background retry
+      }
+    };
+
+    const interval = setInterval(poll, 4000);
+    const onVisChange = () => {
+      if (!document.hidden) poll();
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisChange);
+    };
+  }, [authLoading, currentUser?.isLoggedIn, selectedId, markAsRead]);
+
+  const selectedConv =
+    conversations.find((c) => String(c._id) === String(selectedId)) || null;
+
+  // Mark incoming messages read when opening/viewing a conversation
+  useEffect(() => {
+    if (selectedConv && (selectedConv.unreadCount || 0) > 0) {
+      markAsRead(selectedConv._id);
+    }
+    if (selectedConv) {
+      setTimeout(scrollChatBottom, 50);
+    }
+  }, [selectedConv?._id, selectedConv?.messages?.length, selectedConv?.unreadCount, markAsRead, scrollChatBottom]);
+
+  const handleSelectConv = (convId) => {
+    setDraftTarget(null);
+    setSelectedId(convId);
+    setShowMobileChat(true);
+    setSendError(null);
+    markAsRead(convId);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  };
+
+  const handleSendMessage = async (e) => {
+    e?.preventDefault();
+    const text = inputText.trim();
+    if (!text || sending) return;
+
+    setSending(true);
+    setSendError(null);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      if (draftTarget && !selectedConv) {
+        // First real message creates the MongoDB conversation and persists the message
+        const res = await chatsAPI.startOrGet({
+          bookId: draftTarget.book?._id,
+          orderId: orderIdParam || undefined,
+          initialMessage: text,
+        });
+        if (res?.conversation) {
+          const created = res.conversation;
+          setConversations((prev) => [
+            created,
+            ...prev.filter((c) => String(c._id) !== String(created._id)),
+          ]);
+          setDraftTarget(null);
+          setSelectedId(created._id);
+          setInputText("");
+          setTimeout(scrollChatBottom, 50);
+        }
+      } else if (selectedConv) {
+        const res = await chatsAPI.sendMessage(selectedConv._id, { text });
+        if (res?.conversation) {
+          const updated = res.conversation;
+          setConversations((prev) => {
+            const others = prev.filter((c) => String(c._id) !== String(updated._id));
+            return [updated, ...others];
+          });
+          setInputText("");
+          setTimeout(scrollChatBottom, 50);
+        }
+      }
+      if (refreshChatUnread) refreshChatUnread();
     } catch (err) {
-      console.warn("Could not save messages to localStorage:", err);
+      setSendError(err.message || "Failed to send message.");
+    } finally {
+      setSending(false);
     }
   };
 
-  // Auto-scroll to bottom of message stream
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [selectedId, conversations, isTypingSimulated]);
-
-  // Selected conversation
-  const selectedConv = conversations.find((c) => c.id === selectedId);
-
-  // Filter conversations
-  const filteredConvs = conversations.filter((c) => {
-    const q = searchQuery.toLowerCase();
+  if (authLoading) {
     return (
-      c.user.name.toLowerCase().includes(q) ||
-      c.book.title.toLowerCase().includes(q) ||
-      c.user.role.toLowerCase().includes(q) ||
-      c.user.college.toLowerCase().includes(q)
+      <div className="min-h-[65vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-8 h-8 text-[#0F382C] animate-spin" />
+        <p className="text-xs font-semibold text-stone-500">Loading messages...</p>
+      </div>
+    );
+  }
+
+  if (!currentUser?.isLoggedIn) {
+    return (
+      <div className="min-h-[70vh] bg-[#FAF8F4] dark:bg-[#0E141B] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white dark:bg-[#17202B] rounded-3xl p-8 text-center border border-stone-200 dark:border-slate-700 shadow-md space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#0F382C]/10 text-[#0F382C] flex items-center justify-center mx-auto">
+            <MessageSquare className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-extrabold text-stone-900">
+            Sign In to View Messages
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-500 leading-relaxed">
+            Private buyer-to-seller conversations are strictly protected. Sign in to
+            view your real messages or contact a book seller.
+          </p>
+          <Link
+            href="/login?redirect=/messages"
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 font-bold text-xs shadow"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>Sign In</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredConvs = conversations.filter((conv) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const { other } = getOtherParticipant(conv, myUserId);
+    return (
+      (other?.name || "").toLowerCase().includes(q) ||
+      (conv.book?.title || "").toLowerCase().includes(q) ||
+      (other?.university || "").toLowerCase().includes(q)
     );
   });
 
-  // Open conversation & mark as read
-  const handleSelectConv = (convId) => {
-    setSelectedId(convId);
-    setShowMobileChat(true);
-
-    const updated = conversations.map((c) =>
-      c.id === convId ? { ...c, unread: 0 } : c
-    );
-    saveConversations(updated);
-
-    setTimeout(() => {
-      inputRef.current?.focus();
-    }, 100);
-  };
-
-  // Reset to demo conversations
-  const handleResetDemo = () => {
-    saveConversations(SEED_CONVERSATIONS);
-    setSelectedId("conv-1");
-  };
-
-  // Send message
-  const handleSendMessage = (e) => {
-    e?.preventDefault();
-    const text = inputText.trim();
-    if (!text || !selectedConv) return;
-
-    const myRole = selectedConv.user.role === "Buyer" ? "Seller" : "Buyer";
-
-    const newMsg = {
-      id: `m-${Date.now()}`,
-      senderRole: myRole,
-      senderName: "You",
-      text,
-      time: getFormattedTime(),
-      date: "Today",
-    };
-
-    const updated = conversations.map((c) => {
-      if (c.id === selectedId) {
-        return {
-          ...c,
-          messages: [...c.messages, newMsg],
-        };
-      }
-      return c;
-    });
-
-    saveConversations(updated);
-    setInputText("");
-
-    // Simulate smart automated response after 1.5 seconds for demo experience
-    if (selectedConv) {
-      setIsTypingSimulated(true);
-      setTimeout(() => {
-        setIsTypingSimulated(false);
-        const autoReply = {
-          id: `m-${Date.now() + 1}`,
-          senderRole: selectedConv.user.role,
-          senderName: selectedConv.user.name,
-          text: `Got it! Looking forward to meeting you at campus for "${selectedConv.book.title}". I'll have the book ready!`,
-          time: getFormattedTime(),
-          date: "Today",
-        };
-
-        const withReply = updated.map((c) => {
-          if (c.id === selectedId) {
-            return {
-              ...c,
-              messages: [...c.messages, autoReply],
-            };
-          }
-          return c;
-        });
-
-        saveConversations(withReply);
-      }, 1600);
-    }
-  };
-
-  // Quick reply chip helper
-  const sendQuickReply = (text) => {
-    setInputText(text);
-  };
-
-  // Total unread messages count
   const totalUnreadCount = conversations.reduce(
-    (sum, c) => sum + (c.unread || 0),
+    (sum, c) => sum + (Number(c.unreadCount) || 0),
     0
   );
 
+  // Resolve header display object whether inspecting a persisted conversation or composing the first message
+  const activeHeader = selectedConv
+    ? (() => {
+        const { other, roleLabel } = getOtherParticipant(selectedConv, myUserId);
+        return {
+          participant: other,
+          roleLabel,
+          book: selectedConv.book,
+          meetupPlace: selectedConv.meetupPlace,
+          meetupTime: selectedConv.meetupTime,
+        };
+      })()
+    : draftTarget
+    ? {
+        participant: draftTarget.seller,
+        roleLabel: "Seller",
+        book: draftTarget.book,
+        meetupPlace: "",
+        meetupTime: "",
+      }
+    : null;
+
   return (
-    <div className="min-h-screen bg-[#FAF8F4] flex flex-col">
-      {/* ───────────────────────────────────────────────────────────────────
-          Top Sub-Header Bar
-         ─────────────────────────────────────────────────────────────────── */}
-      <div className="bg-white border-b border-stone-200/90 py-3.5 px-4 sm:px-6 lg:px-8 sticky top-16 z-30 shadow-2xs">
+    <div className="min-h-screen bg-[#FAF8F4] dark:bg-[#0E141B] flex flex-col">
+      {/* Top Sub-Header */}
+      <div className="bg-white dark:bg-[#111821] border-b border-stone-200/90 dark:border-slate-800 py-3.5 px-4 sm:px-6 lg:px-8 sticky top-16 z-30">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#0F382C] text-amber-300 flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-[#0F382C] text-amber-300 flex items-center justify-center shadow-xs shrink-0">
               <MessageSquare className="w-5 h-5" />
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-extrabold text-[#0F382C] flex items-center gap-2 leading-tight">
-                <span>Campus Messages &amp; Chat</span>
+                <span>Messages</span>
                 {totalUnreadCount > 0 && (
-                  <span className="text-[11px] font-black px-2 py-0.5 rounded-full bg-amber-500 text-white shadow-2xs animate-pulse">
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-stone-950">
                     {totalUnreadCount} Unread
                   </span>
                 )}
               </h1>
               <p className="text-[11px] sm:text-xs text-stone-500">
-                Direct buyer-to-seller communication for textbook sales &amp; handovers
+                Private conversations between you and verified BookLoop students
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Reset Demo button for examiner / student demo */}
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              title="Reset conversations to initial demo state"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-stone-600 hover:text-stone-900 hover:bg-stone-100 text-xs font-semibold transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-stone-500" />
-              <span>Reset Demo Chats</span>
-            </button>
-
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
-              <Circle className="w-2.5 h-2.5 fill-emerald-600 text-emerald-600" />
-              <span>{currentUser?.name || "Aarav Sharma"} (Logged in)</span>
-            </div>
+          <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-100 dark:bg-slate-800 border border-stone-200 dark:border-slate-700 text-stone-800 dark:text-slate-200 text-xs font-semibold">
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>{currentUser.name}</span>
           </div>
         </div>
       </div>
 
-      {/* ───────────────────────────────────────────────────────────────────
-          MAIN TWO-COLUMN MESSAGING LAYOUT
-         ─────────────────────────────────────────────────────────────────── */}
+      {/* Main Container */}
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5">
-        <div className="bg-white rounded-3xl border border-stone-200 shadow-md overflow-hidden flex h-[calc(100vh-200px)] min-h-[560px]">
-          {/* ================================================================
-              LEFT SIDEBAR: CONVERSATION LIST
-             ================================================================ */}
-          <aside
-            className={`w-full md:w-80 lg:w-96 border-r border-stone-200 flex flex-col shrink-0 bg-stone-50/40 ${
-              showMobileChat ? "hidden md:flex" : "flex"
-            }`}
-          >
-            {/* Search Bar */}
-            <div className="p-3.5 border-b border-stone-200 bg-white">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search buyer, seller, or book..."
-                  className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#0F382C] focus:bg-white transition-all"
-                />
-              </div>
+        {error ? (
+          <div className="bg-white dark:bg-[#17202B] rounded-3xl p-10 text-center border border-rose-200 space-y-3">
+            <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
+            <p className="text-sm font-bold text-stone-900">{error}</p>
+            <button
+              type="button"
+              onClick={() => loadConversations()}
+              className="px-5 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : !loading && conversations.length === 0 && !draftTarget ? (
+          /* Clean Real Empty State when the user has never exchanged messages */
+          <div className="bg-white dark:bg-[#17202B] rounded-3xl p-12 sm:p-16 border border-stone-200 dark:border-slate-700 shadow-sm text-center space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-stone-100 dark:bg-slate-800 text-[#0F382C] flex items-center justify-center mx-auto">
+              <MessageSquare className="w-8 h-8" />
             </div>
-
-            {/* Conversation Items List */}
-            <div className="flex-1 overflow-y-auto divide-y divide-stone-100">
-              {filteredConvs.length === 0 ? (
-                <div className="p-8 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-2xl bg-stone-100 text-stone-400 flex items-center justify-center mx-auto">
-                    <MessageSquare className="w-6 h-6" />
-                  </div>
-                  <h3 className="font-bold text-stone-700 text-xs">
-                    No matching conversations
-                  </h3>
-                  <p className="text-[11px] text-stone-500">
-                    Try searching for another student name or textbook title.
-                  </p>
+            <h2 className="text-xl font-extrabold text-stone-900">
+              No conversations yet.
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-500 max-w-md mx-auto leading-relaxed">
+              Start a conversation with a book seller to discuss a book or arrange a
+              campus handover.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/books"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#0F382C] hover:bg-[#154b3a] text-amber-300 text-xs sm:text-sm font-bold shadow-xs"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Browse Books</span>
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-[#17202B] rounded-3xl border border-stone-200 dark:border-slate-700 shadow-md overflow-hidden flex h-[calc(100vh-210px)] min-h-[540px]">
+            {/* Left Sidebar: Real Conversation List */}
+            <aside
+              className={`w-full md:w-80 lg:w-96 border-r border-stone-200 dark:border-slate-700 flex flex-col shrink-0 bg-stone-50/40 dark:bg-[#121923] ${
+                showMobileChat ? "hidden md:flex" : "flex"
+              }`}
+            >
+              <div className="p-3.5 border-b border-stone-200 dark:border-slate-700 bg-white dark:bg-[#17202B]">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search conversations..."
+                    className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-[#0E141B] text-stone-900 dark:text-slate-100 focus:outline-none focus:border-[#0F382C]"
+                  />
                 </div>
-              ) : (
-                filteredConvs.map((conv) => {
-                  const isSelected = conv.id === selectedId;
-                  const lastMessage =
-                    conv.messages[conv.messages.length - 1];
-                  const isLastFromMe = lastMessage?.senderName === "You";
+              </div>
 
-                  return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => handleSelectConv(conv.id)}
-                      className={`w-full text-left p-3.5 flex items-start gap-3 transition-all duration-150 relative ${
-                        isSelected
-                          ? "bg-amber-50/80 border-l-4 border-l-amber-500 shadow-2xs"
-                          : "hover:bg-stone-100/70 border-l-4 border-l-transparent bg-white"
-                      }`}
-                    >
-                      {/* Avatar with Online Status */}
-                      <div className="relative shrink-0 mt-0.5">
-                        <img
-                          src={conv.user.avatar}
-                          alt={conv.user.name}
-                          className="w-11 h-11 rounded-2xl object-cover ring-2 ring-stone-200"
-                        />
-                        {conv.user.online && (
-                          <span
-                            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-emerald-500 rounded-full ring-2 ring-white"
-                            title="Online on campus"
+              <div className="flex-1 overflow-y-auto divide-y divide-stone-100 dark:divide-slate-800">
+                {loading ? (
+                  <div className="p-10 text-center space-y-2">
+                    <Loader2 className="w-6 h-6 text-[#0F382C] animate-spin mx-auto" />
+                    <p className="text-xs text-stone-500">Loading conversations...</p>
+                  </div>
+                ) : filteredConvs.length === 0 ? (
+                  <div className="p-8 text-center space-y-2">
+                    <MessageSquare className="w-7 h-7 text-stone-300 mx-auto" />
+                    <p className="text-xs font-bold text-stone-700">
+                      {conversations.length === 0
+                        ? "No conversations yet."
+                        : "No matching conversations"}
+                    </p>
+                  </div>
+                ) : (
+                  filteredConvs.map((conv) => {
+                    const isSelected = String(conv._id) === String(selectedId);
+                    const { other, roleLabel } = getOtherParticipant(conv, myUserId);
+                    const msgs = Array.isArray(conv.messages) ? conv.messages : [];
+                    const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+                    const isLastMine =
+                      String(lastMsg?.sender?._id || lastMsg?.sender || "") ===
+                      String(myUserId);
+                    const unread = Number(conv.unreadCount) || 0;
+
+                    return (
+                      <button
+                        key={conv._id}
+                        type="button"
+                        onClick={() => handleSelectConv(conv._id)}
+                        className={`w-full text-left p-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-amber-50/80 dark:bg-amber-500/10 border-l-4 border-l-amber-500"
+                            : "hover:bg-stone-100/70 dark:hover:bg-slate-800/50 border-l-4 border-l-transparent bg-white dark:bg-[#17202B]"
+                        }`}
+                      >
+                        {other?.avatar ? (
+                          <img
+                            src={other.avatar}
+                            alt={other.name || "User"}
+                            className="w-11 h-11 rounded-2xl object-cover border border-stone-200 shrink-0"
                           />
+                        ) : (
+                          <div className="w-11 h-11 rounded-2xl bg-[#0F382C]/10 text-[#0F382C] font-bold text-sm flex items-center justify-center shrink-0">
+                            {(other?.name || "U").charAt(0).toUpperCase()}
+                          </div>
                         )}
-                      </div>
 
-                      {/* Content Info */}
-                      <div className="flex-1 min-w-0">
-                        {/* Name + Timestamp */}
-                        <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span
-                              className={`text-xs sm:text-sm font-bold truncate ${
-                                isSelected ? "text-[#0F382C]" : "text-stone-900"
-                              }`}
-                            >
-                              {conv.user.name}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <span className="text-xs sm:text-sm font-bold text-stone-900 truncate">
+                              {other?.name || "BookLoop Student"}
+                            </span>
+                            <span className="text-[10px] text-stone-400 shrink-0">
+                              {formatMsgTime(lastMsg?.createdAt || conv.lastMessageAt)}
                             </span>
                           </div>
-                          <span className="text-[10px] text-stone-400 shrink-0 font-medium">
-                            {lastMessage?.time || "Recently"}
-                          </span>
-                        </div>
 
-                        {/* Role Badge (Buyer / Seller) + College */}
-                        <div className="flex items-center gap-1.5 mb-1">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <span
+                              className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded ${
+                                roleLabel === "Buyer"
+                                  ? "bg-blue-100 text-blue-900"
+                                  : "bg-emerald-100 text-emerald-900"
+                              }`}
+                            >
+                              {roleLabel}
+                            </span>
+                            {(other?.department || other?.university) && (
+                              <span className="text-[11px] text-stone-500 truncate">
+                                {[other.department, other.university].filter(Boolean).join(" • ")}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <p
+                              className={`text-xs truncate ${
+                                unread > 0
+                                  ? "font-bold text-stone-900"
+                                  : "text-stone-500"
+                              }`}
+                            >
+                              {isLastMine && (
+                                <span className="text-emerald-700 font-semibold mr-1">
+                                  You:
+                                </span>
+                              )}
+                              {lastMsg?.text || ""}
+                            </p>
+
+                            {unread > 0 && (
+                              <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-stone-950 font-black text-[10px] flex items-center justify-center">
+                                {unread}
+                              </span>
+                            )}
+                          </div>
+
+                          {conv.book?.title && (
+                            <div className="flex items-center gap-1 mt-1.5 text-[10px] text-amber-900 bg-amber-50/70 border border-amber-200/60 px-2 py-0.5 rounded-lg w-fit max-w-full">
+                              <BookOpen className="w-3 h-3 text-amber-700 shrink-0" />
+                              <span className="truncate font-semibold">
+                                {conv.book.title}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </aside>
+
+            {/* Right Pane: Active Real Conversation */}
+            <main
+              className={`flex-1 flex flex-col min-w-0 bg-[#FAF8F4] dark:bg-[#0E141B] ${
+                !showMobileChat && !activeHeader ? "hidden md:flex" : "flex"
+              }`}
+            >
+              {activeHeader ? (
+                <>
+                  {/* Chat Header */}
+                  <header className="px-4 sm:px-6 py-3.5 bg-white dark:bg-[#17202B] border-b border-stone-200 dark:border-slate-700 flex items-center justify-between gap-3 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowMobileChat(false)}
+                        className="md:hidden p-1.5 rounded-xl text-stone-600 hover:bg-stone-100 shrink-0 cursor-pointer"
+                        aria-label="Back to conversations list"
+                      >
+                        <ArrowLeft className="w-5 h-5" />
+                      </button>
+
+                      {activeHeader.participant?.avatar ? (
+                        <img
+                          src={activeHeader.participant.avatar}
+                          alt={activeHeader.participant.name || "Participant"}
+                          className="w-10 h-10 rounded-2xl object-cover border border-stone-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-2xl bg-[#0F382C]/10 text-[#0F382C] font-bold text-sm flex items-center justify-center shrink-0">
+                          {(activeHeader.participant?.name || "U").charAt(0).toUpperCase()}
+                        </div>
+                      )}
+
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="font-extrabold text-stone-900 text-sm sm:text-base leading-none truncate">
+                            {activeHeader.participant?.name || "BookLoop Student"}
+                          </h2>
                           <span
-                            className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded-md ${
-                              conv.user.role === "Buyer"
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              activeHeader.roleLabel === "Buyer"
                                 ? "bg-blue-100 text-blue-900"
                                 : "bg-emerald-100 text-emerald-900"
                             }`}
                           >
-                            {conv.user.role}
-                          </span>
-                          <span className="text-[11px] text-stone-500 truncate">
-                            {conv.user.dept}
+                            {activeHeader.roleLabel}
                           </span>
                         </div>
-
-                        {/* Last Message Preview + Unread Count */}
-                        <div className="flex items-center justify-between gap-2">
-                          <p
-                            className={`text-xs truncate ${
-                              conv.unread > 0
-                                ? "font-bold text-stone-900"
-                                : "text-stone-500"
-                            }`}
-                          >
-                            {isLastFromMe && (
-                              <span className="text-emerald-700 font-semibold mr-1">
-                                You:
-                              </span>
-                            )}
-                            {lastMessage?.text || "No messages yet"}
+                        {(activeHeader.participant?.department ||
+                          activeHeader.participant?.university) && (
+                          <p className="text-[11px] text-stone-500 truncate mt-0.5">
+                            {[
+                              activeHeader.participant.department,
+                              activeHeader.participant.university,
+                            ]
+                              .filter(Boolean)
+                              .join(" • ")}
                           </p>
-
-                          {conv.unread > 0 && (
-                            <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-amber-500 text-stone-950 font-black text-[10px] flex items-center justify-center shadow-xs">
-                              {conv.unread}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Book Tag */}
-                        <div className="flex items-center gap-1 mt-1.5 text-[10px] text-amber-900 bg-amber-50/70 border border-amber-200/60 px-2 py-0.5 rounded-lg w-fit max-w-full">
-                          <BookOpen className="w-3 h-3 text-amber-700 shrink-0" />
-                          <span className="truncate font-semibold">
-                            {conv.book.title} (₹{conv.book.price})
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Bottom Counter Bar */}
-            <div className="p-3 bg-stone-100/70 border-t border-stone-200 text-center">
-              <span className="text-[11px] text-stone-500">
-                {conversations.length} Active Conversations • Stored Locally
-              </span>
-            </div>
-          </aside>
-
-          {/* ================================================================
-              RIGHT SECTION: CHAT WINDOW
-             ================================================================ */}
-          <main
-            className={`flex-1 flex flex-col min-w-0 bg-[#FAF8F4] ${
-              !showMobileChat && !selectedConv ? "hidden md:flex" : "flex"
-            }`}
-          >
-            {selectedConv ? (
-              <>
-                {/* 1. CHAT HEADER */}
-                <header className="px-4 sm:px-6 py-3.5 bg-white border-b border-stone-200 flex items-center justify-between gap-3 shadow-2xs shrink-0">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {/* Mobile Back Button */}
-                    <button
-                      type="button"
-                      onClick={() => setShowMobileChat(false)}
-                      className="md:hidden p-1.5 rounded-xl text-stone-600 hover:bg-stone-100 transition-colors shrink-0"
-                      aria-label="Back to conversations list"
-                    >
-                      <ArrowLeft className="w-5 h-5" />
-                    </button>
-
-                    {/* Selected User Avatar */}
-                    <div className="relative shrink-0">
-                      <img
-                        src={selectedConv.user.avatar}
-                        alt={selectedConv.user.name}
-                        className="w-10 h-10 rounded-2xl object-cover ring-2 ring-stone-200"
-                      />
-                      {selectedConv.user.online && (
-                        <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 rounded-full ring-2 ring-white" />
-                      )}
-                    </div>
-
-                    {/* User Name & Details */}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="font-extrabold text-stone-900 text-sm sm:text-base leading-none truncate">
-                          {selectedConv.user.name}
-                        </h2>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            selectedConv.user.role === "Buyer"
-                              ? "bg-blue-100 text-blue-900"
-                              : "bg-emerald-100 text-emerald-900"
-                          }`}
-                        >
-                          {selectedConv.user.role}
-                        </span>
-                        {selectedConv.user.online ? (
-                          <span className="text-[10px] font-semibold text-emerald-700 flex items-center gap-1">
-                            <Circle className="w-2 h-2 fill-emerald-500 text-emerald-500" />
-                            Online
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-stone-400">
-                            Offline
-                          </span>
                         )}
                       </div>
-
-                      <p className="text-[11px] text-stone-500 truncate mt-0.5">
-                        {selectedConv.user.dept} • {selectedConv.user.college}
-                      </p>
                     </div>
-                  </div>
 
-                  {/* Book Card Preview Chip in Header */}
-                  <div className="flex items-center gap-2">
-                    <div className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-amber-50 border border-amber-200/90 text-left shrink-0">
-                      <div className="w-7 h-9 rounded bg-stone-200 overflow-hidden shrink-0">
-                        <img
-                          src={selectedConv.book.coverImage}
-                          alt={selectedConv.book.title}
-                          className="w-full h-full object-cover"
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = BOOK_FALLBACK_IMAGE;
-                          }}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-bold text-amber-950 truncate max-w-[160px]">
-                          {selectedConv.book.title}
+                    {activeHeader.book && (
+                      <Link
+                        href={`/books/${activeHeader.book._id || activeHeader.book.id}`}
+                        className="hidden sm:flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-amber-50/90 border border-amber-200/90 shrink-0 hover:bg-amber-100/80 transition-colors"
+                      >
+                        <div className="w-7 h-9 rounded bg-stone-200 overflow-hidden shrink-0">
+                          <img
+                            src={resolveBookGallery(activeHeader.book).primary}
+                            alt={activeHeader.book.title}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = BOOK_FALLBACK_IMAGE;
+                            }}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-amber-950 truncate max-w-[160px]">
+                            {activeHeader.book.title}
+                          </p>
+                          <p className="text-[10px] text-stone-600 font-semibold flex items-center gap-1">
+                            <span>₹{activeHeader.book.price}</span>
+                            <ExternalLink className="w-2.5 h-2.5" />
+                          </p>
+                        </div>
+                      </Link>
+                    )}
+                  </header>
+
+                  {/* Messages Feed */}
+                  <div
+                    ref={listContainerRef}
+                    className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4"
+                  >
+                    {!selectedConv || (selectedConv.messages || []).length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center text-center py-10 space-y-2">
+                        <MessageSquare className="w-8 h-8 text-stone-300" />
+                        <p className="text-sm font-bold text-stone-800">
+                          Message {activeHeader.participant?.name || "Seller"}
                         </p>
-                        <p className="text-[10px] text-stone-600 font-semibold">
-                          ₹{selectedConv.book.price} •{" "}
-                          <span className="text-amber-800">
-                            {selectedConv.book.condition}
-                          </span>
+                        <p className="text-xs text-stone-500 max-w-sm">
+                          Send your first message about{" "}
+                          <strong>{activeHeader.book?.title}</strong> to begin a private
+                          conversation.
                         </p>
                       </div>
-                    </div>
+                    ) : (
+                      selectedConv.messages.map((msg) => {
+                        const senderId = String(msg.sender?._id || msg.sender || "");
+                        const isMe = senderId === String(myUserId);
+                        const senderName = isMe
+                          ? "You"
+                          : activeHeader.participant?.name || "Student";
 
-                    <Link
-                      href="/books"
-                      className="p-2 rounded-xl text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors shrink-0"
-                      title="View all books"
-                    >
-                      <ShoppingBag className="w-4 h-4" />
-                    </Link>
-                  </div>
-                </header>
-
-                {/* Handover Notice Banner */}
-                <div className="px-4 sm:px-6 py-2 bg-amber-100/60 border-b border-amber-200/70 text-xs text-amber-950 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 truncate">
-                    <MapPin className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                    <span className="truncate">
-                      <strong>Campus Handover Guideline:</strong> Agree on a safe, public campus landmark (e.g. Central Library or Canteen).
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900 bg-amber-200/80 px-2 py-0.5 rounded shrink-0">
-                    P2P Deal
-                  </span>
-                </div>
-
-                {/* 2. MESSAGE HISTORY (CHAT BUBBLES) */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                  {selectedConv.messages.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-2">
-                      <MessageSquare className="w-8 h-8 text-stone-300" />
-                      <p className="text-xs text-stone-500 font-medium">
-                        No messages yet in this conversation. Say hello!
-                      </p>
-                    </div>
-                  ) : (
-                    selectedConv.messages.map((msg, index) => {
-                      const isMe = msg.senderName === "You";
-                      const isSeller =
-                        msg.senderRole?.toLowerCase() === "seller";
-
-                      return (
-                        <div
-                          key={msg.id || index}
-                          className={`flex items-end gap-2.5 ${
-                            isMe ? "flex-row-reverse" : "flex-row"
-                          }`}
-                        >
-                          {/* Sender Avatar */}
-                          {!isMe && (
-                            <img
-                              src={selectedConv.user.avatar}
-                              alt={selectedConv.user.name}
-                              className="w-7 h-7 rounded-full object-cover shrink-0 mb-1 ring-1 ring-stone-200"
-                            />
-                          )}
-
+                        return (
                           <div
-                            className={`max-w-[85%] sm:max-w-[70%] space-y-1 ${
+                            key={msg._id}
+                            className={`flex flex-col ${
                               isMe ? "items-end" : "items-start"
                             }`}
                           >
-                            {/* Role & Sender Label */}
+                            <span className="text-[10px] font-bold text-stone-600 dark:text-slate-300 mb-1 px-1">
+                              {senderName}
+                            </span>
                             <div
-                              className={`flex items-center gap-1.5 text-[10px] ${
-                                isMe ? "justify-end" : "justify-start"
-                              }`}
-                            >
-                              <span className="font-bold text-stone-700">
-                                {isMe ? "You" : selectedConv.user.name}
-                              </span>
-                              <span
-                                className={`px-1.5 py-0.2 rounded-full font-black text-[9px] uppercase ${
-                                  isSeller
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-blue-100 text-blue-800"
-                                }`}
-                              >
-                                {msg.senderRole || (isMe ? "Seller" : "Buyer")}
-                              </span>
-                            </div>
-
-                            {/* Chat Bubble */}
-                            <div
-                              className={`px-4 py-3 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-xs ${
+                              className={`max-w-[85%] sm:max-w-[70%] px-4 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-2xs ${
                                 isMe
-                                  ? "bg-[#0F382C] text-amber-200 rounded-br-xs"
-                                  : "bg-white text-stone-900 border border-stone-200/90 rounded-bl-xs"
+                                  ? "bg-[#0F382C] text-amber-50 rounded-br-xs"
+                                  : "bg-white dark:bg-[#17202B] text-stone-900 dark:text-slate-100 border border-stone-200/90 dark:border-slate-700 rounded-bl-xs"
                               }`}
                             >
-                              <p className="whitespace-pre-wrap">{msg.text}</p>
+                              <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                             </div>
-
-                            {/* Timestamp + Read Receipts */}
-                            <div
-                              className={`flex items-center gap-1 text-[10px] text-stone-400 ${
-                                isMe ? "justify-end" : "justify-start"
-                              }`}
-                            >
-                              <span>{msg.time}</span>
+                            <div className="flex items-center gap-1 text-[10px] text-stone-400 mt-1 px-1">
+                              <span>{formatMsgTime(msg.createdAt)}</span>
                               {isMe && (
-                                <CheckCheck className="w-3.5 h-3.5 text-emerald-600" />
+                                <CheckCheck
+                                  className={`w-3.5 h-3.5 ${
+                                    msg.isRead ? "text-emerald-600" : "text-stone-400"
+                                  }`}
+                                />
                               )}
                             </div>
                           </div>
-                        </div>
-                      );
-                    })
-                  )}
-
-                  {/* Typing Indicator for Simulated Response */}
-                  {isTypingSimulated && (
-                    <div className="flex items-center gap-2 text-stone-500 text-xs">
-                      <img
-                        src={selectedConv.user.avatar}
-                        alt={selectedConv.user.name}
-                        className="w-6 h-6 rounded-full object-cover"
-                      />
-                      <div className="bg-white border border-stone-200 px-3 py-1.5 rounded-full flex items-center gap-1 shadow-2xs">
-                        <span className="text-[11px] font-semibold text-stone-600">
-                          {selectedConv.user.name} is typing
-                        </span>
-                        <span className="inline-block w-1.5 h-1.5 rounded-full bg-stone-400 animate-bounce" />
-                        <span
-                          className="inline-block w-1.5 h-1.5 rounded-full bg-stone-400 animate-bounce"
-                          style={{ animationDelay: "0.2s" }}
-                        />
-                        <span
-                          className="inline-block w-1.5 h-1.5 rounded-full bg-stone-400 animate-bounce"
-                          style={{ animationDelay: "0.4s" }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  <div ref={messagesEndRef} />
-                </div>
-
-                {/* 3. QUICK SUGGESTIONS CHIPS */}
-                <div className="px-4 sm:px-6 py-2 bg-stone-50 border-t border-stone-200 flex items-center gap-2 overflow-x-auto">
-                  <span className="text-[10px] font-bold text-stone-500 uppercase shrink-0">
-                    Quick Suggestions:
-                  </span>
-                  {[
-                    "Is this book still available?",
-                    "Can we meet at the Library tomorrow at 3 PM?",
-                    "Is the price negotiable?",
-                    "Let's confirm the book exchange swap!",
-                  ].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => sendQuickReply(preset)}
-                      className="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 transition-colors"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
-
-                {/* 4. MESSAGE INPUT FIELD & SEND BUTTON */}
-                <footer className="p-3 sm:p-4 bg-white border-t border-stone-200 shrink-0">
-                  <form
-                    onSubmit={handleSendMessage}
-                    className="flex items-center gap-2"
-                  >
-                    <input
-                      ref={inputRef}
-                      type="text"
-                      value={inputText}
-                      onChange={(e) => setInputText(e.target.value)}
-                      placeholder={`Type a message to ${selectedConv.user.name}...`}
-                      className="flex-1 px-4 py-2.5 sm:py-3 text-xs sm:text-sm rounded-2xl border border-stone-200 bg-stone-50 focus:outline-none focus:border-[#0F382C] focus:bg-white transition-all text-stone-900"
-                    />
-
-                    <button
-                      type="submit"
-                      disabled={!inputText.trim()}
-                      className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl bg-[#0F382C] hover:bg-[#144838] active:scale-[0.98] disabled:bg-stone-200 disabled:text-stone-400 text-amber-300 font-bold text-xs sm:text-sm transition-all shadow-md flex items-center gap-1.5 shrink-0"
-                    >
-                      <Send className="w-4 h-4" />
-                      <span className="hidden sm:inline">Send</span>
-                    </button>
-                  </form>
-
-                  <div className="flex items-center justify-between text-[10px] text-stone-400 mt-2 px-1">
-                    <span>Press Enter to send message</span>
-                    <span>Demo mode with simulated real-time replies</span>
+                        );
+                      })
+                    )}
                   </div>
-                </footer>
-              </>
-            ) : (
-              /* FRIENDLY EMPTY STATE IF NO CONVERSATION EXISTS / SELECTED */
-              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#FAF8F4] space-y-4">
-                <div className="w-20 h-20 rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0F382C] shadow-sm">
-                  <MessageSquare className="w-10 h-10 text-[#0F382C]" />
-                </div>
 
-                <div className="max-w-md space-y-1">
-                  <h3 className="text-lg font-extrabold text-stone-900">
-                    No Conversation Selected
+                  {/* Composer */}
+                  <footer className="p-3 sm:p-4 bg-white dark:bg-[#17202B] border-t border-stone-200 dark:border-slate-700 shrink-0 space-y-2">
+                    {sendError && (
+                      <p className="text-xs font-semibold text-rose-600 px-1">
+                        {sendError}
+                      </p>
+                    )}
+
+                    <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                      <input
+                        ref={inputRef}
+                        type="text"
+                        value={inputText}
+                        onChange={(e) => setInputText(e.target.value)}
+                        placeholder={`Write a message to ${
+                          activeHeader.participant?.name || "participant"
+                        }...`}
+                        className="flex-1 px-4 py-2.5 sm:py-3 text-xs sm:text-sm rounded-2xl border border-stone-200 dark:border-slate-700 bg-stone-50 dark:bg-[#0E141B] text-stone-900 dark:text-slate-100 focus:outline-none focus:border-[#0F382C]"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!inputText.trim() || sending}
+                        className="px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl bg-[#0F382C] hover:bg-[#144838] disabled:bg-stone-200 disabled:text-stone-400 text-amber-300 font-bold text-xs sm:text-sm transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer"
+                      >
+                        {sending ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span className="hidden sm:inline">
+                          {sending ? "Sending..." : "Send"}
+                        </span>
+                      </button>
+                    </form>
+                  </footer>
+                </>
+              ) : (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+                  <MessageSquare className="w-10 h-10 text-stone-300" />
+                  <h3 className="text-base font-bold text-stone-900">
+                    Select a conversation
                   </h3>
-                  <p className="text-xs text-stone-600 leading-relaxed">
-                    Select a conversation from the left sidebar to discuss textbook condition, agree on campus meetup locations, and negotiate book exchange swaps.
+                  <p className="text-xs text-stone-500 max-w-sm">
+                    Choose an active conversation on the left to view your message
+                    history.
                   </p>
                 </div>
+              )}
+            </main>
+          </div>
+        )}
 
-                <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
-                    onClick={handleResetDemo}
-                    className="px-4 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold shadow hover:bg-[#144838] transition-colors"
-                  >
-                    Load Demo Conversations
-                  </button>
-
-                  <Link
-                    href="/books"
-                    className="px-4 py-2 rounded-xl border border-stone-300 text-stone-700 text-xs font-bold hover:bg-stone-50 transition-colors"
-                  >
-                    Browse Campus Books
-                  </Link>
-                </div>
-              </div>
-            )}
-          </main>
-        </div>
-
-        {/* ───────────────────────────────────────────────────────────────────
-            CAMPUS SAFETY & MESSAGING TIPS FOOTER
-           ─────────────────────────────────────────────────────────────────── */}
-        <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs flex items-start gap-3">
+        {/* Campus Handover Reminder */}
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#17202B] border border-stone-200 dark:border-slate-700 flex items-start gap-3">
             <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4" />
             </div>
@@ -926,36 +769,22 @@ function MessagesContent() {
               <h4 className="text-xs font-bold text-stone-900">
                 Safe Campus Meetup Points
               </h4>
-              <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
-                Always exchange books in busy spots like Central Library entrance or campus cafeteria.
+              <p className="text-[11px] text-stone-500 mt-0.5">
+                Meet in public campus locations such as library entrances or main cafeterias.
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs flex items-start gap-3">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#17202B] border border-stone-200 dark:border-slate-700 flex items-start gap-3">
             <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
               <h4 className="text-xs font-bold text-stone-900">
-                Physical Book Verification
+                Private Participant-Only Messaging
               </h4>
-              <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
-                Inspect edition, binding, and pages in-person before transferring cash or UPI.
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs flex items-start gap-3">
-            <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-stone-900">
-                Free Book Swaps
-              </h4>
-              <p className="text-[11px] text-stone-500 mt-0.5 leading-relaxed">
-                Propose course-for-course textbook exchanges via chat for zero-cost semester swaps.
+              <p className="text-[11px] text-stone-500 mt-0.5">
+                Messages are stored securely in MongoDB and visible only to participants.
               </p>
             </div>
           </div>
@@ -970,7 +799,7 @@ export default function MessagesPage() {
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#FAF8F4] flex items-center justify-center p-8 text-stone-500 font-semibold text-sm">
-          Loading campus messages...
+          Loading messages...
         </div>
       }
     >

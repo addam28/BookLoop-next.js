@@ -17,6 +17,8 @@ import {
 import { ordersAPI } from "@/lib/api";
 import { useBookContext, normalizeOrderRecord } from "@/context/BookContext";
 import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
+import OrderChatSection from "@/components/OrderChatSection";
+import PickupDetailsModal from "@/components/PickupDetailsModal";
 
 const TRACKING_STEPS = [
   { key: "pending", label: "Order Placed", desc: "Order created and sent to student seller." },
@@ -33,7 +35,7 @@ export default function OrderTrackingDetailPage({ params }) {
   const resolvedParams = use(params);
   const orderId = resolvedParams.id;
 
-  const { currentUser, updateOrderStatus, cancelOrder } = useBookContext();
+  const { currentUser, updateOrderStatus, updateOrderPickupDetails, cancelOrder } = useBookContext();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -42,6 +44,7 @@ export default function OrderTrackingDetailPage({ params }) {
 
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("Found another copy locally");
+  const [pickupModal, setPickupModal] = useState({ open: false, mode: "ready" });
 
   const loadOrder = useCallback(async () => {
     if (!orderId) return;
@@ -81,6 +84,22 @@ export default function OrderTrackingDetailPage({ params }) {
       const res = await cancelOrder(orderId, cancelReason);
       if (res?.success) {
         setIsCancelModalOpen(false);
+        await loadOrder();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePickupSubmit = async (pickupDetails) => {
+    setBusy(true);
+    try {
+      const res =
+        pickupModal.mode === "edit"
+          ? await updateOrderPickupDetails(orderId, pickupDetails)
+          : await updateOrderStatus(orderId, "ready_for_pickup", { pickupDetails });
+      if (res?.success) {
+        setPickupModal({ open: false, mode: "ready" });
         await loadOrder();
       }
     } finally {
@@ -211,7 +230,7 @@ export default function OrderTrackingDetailPage({ params }) {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => handleTransition("ready_for_pickup")}
+                  onClick={() => setPickupModal({ open: true, mode: "ready" })}
                   className="px-4 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
                 >
                   Mark Ready for Pickup
@@ -378,7 +397,28 @@ export default function OrderTrackingDetailPage({ params }) {
             </div>
           </div>
         </div>
+
+        {/* Dedicated Two-Way Order Chat & Pickup Coordination */}
+        <OrderChatSection
+          order={order}
+          currentUserId={currentUserId}
+          isBuyer={Boolean(isBuyer)}
+          isSeller={Boolean(isSeller)}
+          onOpenEditPickup={() => setPickupModal({ open: true, mode: "edit" })}
+        />
       </div>
+
+      {/* Seller Pickup Details Modal */}
+      <PickupDetailsModal
+        isOpen={pickupModal.open}
+        mode={pickupModal.mode}
+        initialDetails={order.pickupDetails}
+        fallbackLocation={order.meetupLocation}
+        bookTitle={order.bookName}
+        submitting={busy}
+        onClose={() => setPickupModal({ open: false, mode: "ready" })}
+        onSubmit={handlePickupSubmit}
+      />
 
       {/* Cancel Confirmation Modal */}
       {isCancelModalOpen && (

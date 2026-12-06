@@ -48,6 +48,7 @@ export default function Navbar() {
     logout,
     notifications = [],
     unreadNotificationCount = 0,
+    unreadChatCount = 0,
     fetchNotifications,
     markNotificationRead,
     markAllNotificationsRead,
@@ -321,7 +322,11 @@ export default function Navbar() {
               title="Campus Messages & Chat"
             >
               <MessageSquare className="w-4 h-4 sm:w-5 sm:h-5" />
-              <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#111821]" />
+              {currentUser?.isLoggedIn && unreadChatCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-4 h-4 sm:min-w-5 sm:h-5 px-1 rounded-full bg-amber-500 text-stone-950 font-bold text-[10px] sm:text-[11px] flex items-center justify-center shadow-sm">
+                  {unreadChatCount > 99 ? "99+" : unreadChatCount}
+                </span>
+              )}
             </Link>
 
             {/* Wishlist Link Button */}

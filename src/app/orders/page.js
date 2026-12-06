@@ -14,6 +14,7 @@ import {
   Star,
   Repeat,
   LogIn,
+  MessageSquare,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
 import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
@@ -254,9 +255,17 @@ export default function OrdersPage() {
                           Seller: <strong className="text-stone-700">{ord.sellerName}</strong> • ₹
                           {ord.price}
                         </p>
-                        <p className="text-[11px] text-stone-500 flex items-center gap-1">
+                        <p className="text-[11px] text-stone-500 flex items-center gap-1 flex-wrap">
                           <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                           <span>{ord.meetupLocation}</span>
+                          {(ord.pickupDetails?.pickupDate || ord.pickupDetails?.pickupTime) && (
+                            <span className="text-emerald-800 font-semibold">
+                              •{" "}
+                              {[ord.pickupDetails?.pickupDate, ord.pickupDetails?.pickupTime]
+                                .filter(Boolean)
+                                .join(" at ")}
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -268,6 +277,19 @@ export default function OrdersPage() {
                       >
                         <span>Track Order</span>
                         <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+
+                      <Link
+                        href={`/orders/${ord.id}#order-chat`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Message Seller</span>
+                        {ord.unreadMessageCount > 0 && (
+                          <span className="ml-0.5 min-w-5 h-5 px-1.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center">
+                            {ord.unreadMessageCount}
+                          </span>
+                        )}
                       </Link>
 
                       {isCompleted && ord.bookId && (

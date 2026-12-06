@@ -7,11 +7,24 @@ const messageSchema = new mongoose.Schema(
       ref: 'User',
       required: true
     },
+    receiver: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null
+    },
     text: {
       type: String,
       required: [true, 'Message text cannot be empty.'],
       trim: true,
       maxlength: [2000, 'Message cannot exceed 2000 characters.']
+    },
+    isRead: {
+      type: Boolean,
+      default: false
+    },
+    readAt: {
+      type: Date,
+      default: null
     },
     createdAt: {
       type: Date,
@@ -27,6 +40,12 @@ const conversationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Book',
       required: [true, 'Book reference is required.'],
+      index: true
+    },
+    order: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Order',
+      default: null,
       index: true
     },
     buyer: {
@@ -76,7 +95,7 @@ const conversationSchema = new mongoose.Schema(
   }
 );
 
-// Guarantee exactly one private 1-on-1 thread per (book, buyer, seller)
+// Guarantee one private 1-on-1 thread per (book, buyer, seller)
 conversationSchema.index({ book: 1, buyer: 1, seller: 1 }, { unique: true });
 
 const Conversation =

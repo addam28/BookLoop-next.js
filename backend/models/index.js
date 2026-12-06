@@ -7,6 +7,7 @@ const Exchange = require('./Exchange');
 const Conversation = require('./Conversation');
 const Review = require('./Review');
 const Notification = require('./Notification');
+const OrderMessage = require('./OrderMessage');
 
 module.exports = {
   User,
@@ -17,5 +18,6 @@ module.exports = {
   Exchange,
   Conversation,
   Review,
-  Notification
+  Notification,
+  OrderMessage
 };

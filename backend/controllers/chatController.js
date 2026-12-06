@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Conversation = require('../models/Conversation');
 const Book = require('../models/Book');
+const Order = require('../models/Order');
 
 const PARTICIPANT_FIELDS = 'name department semester university avatar';
 const BOOK_FIELDS = 'title author price image condition category status seller';
@@ -15,6 +16,7 @@ const isParticipant = (conversation, userId) => {
 const populateConversation = (query) => {
   return query
     .populate('book', BOOK_FIELDS)
+    .populate('order', 'status amount meetupLocation')
     .populate('buyer', PARTICIPANT_FIELDS)
     .populate('seller', PARTICIPANT_FIELDS);
 };
@@ -29,8 +31,10 @@ const computeUnreadForUser = (conv, userId) => {
 
   const unreadMessages = (conv.messages || []).filter((msg) => {
     const senderId = (msg.sender?._id || msg.sender || '').toString();
+    if (!senderId || senderId === uid) return false;
+    if (msg.isRead === true) return false;
     const createdMs = new Date(msg.createdAt || 0).getTime();
-    return senderId !== uid && createdMs > lastReadAt;
+    return createdMs > lastReadAt || msg.isRead === false;
   });
 
   return {
@@ -47,7 +51,7 @@ const attachUnreadMeta = (conversations, userId) => {
 };
 
 /**
- * @desc    Get all private conversations belonging strictly to the logged-in user (buyer or seller)
+ * @desc    Get all real private conversations with >= 1 message belonging to logged-in user
  * @route   GET /api/chats
  * @access  Private
  */
@@ -56,7 +60,10 @@ const getMyConversations = async (req, res, next) => {
     const userId = req.user._id;
     const rawConversations = await populateConversation(
       Conversation.find({
-        $or: [{ buyer: userId }, { seller: userId }]
+        $and: [
+          { $or: [{ buyer: userId }, { seller: userId }] },
+          { 'messages.0': { $exists: true } }
+        ]
       }).sort({ lastMessageAt: -1 })
     ).lean();
 
@@ -74,7 +81,7 @@ const getMyConversations = async (req, res, next) => {
 };
 
 /**
- * @desc    Get total unread count and latest incoming message notification for the logged-in user
+ * @desc    Get real unread count across all active conversations for logged-in user
  * @route   GET /api/chats/unread-count
  * @access  Private
  */
@@ -83,7 +90,10 @@ const getUnreadSummary = async (req, res, next) => {
     const userId = req.user._id;
     const conversations = await populateConversation(
       Conversation.find({
-        $or: [{ buyer: userId }, { seller: userId }]
+        $and: [
+          { $or: [{ buyer: userId }, { seller: userId }] },
+          { 'messages.0': { $exists: true } }
+        ]
       }).sort({ lastMessageAt: -1 })
     ).lean();
 
@@ -120,13 +130,14 @@ const getUnreadSummary = async (req, res, next) => {
 };
 
 /**
- * @desc    Start or retrieve a private 1-on-1 chat between authenticated buyer and the book's seller
+ * @desc    Start or retrieve a real private 1-on-1 chat between authenticated buyer and book seller.
+ *          Does NOT persist an empty conversation in MongoDB until an initial message is actually sent.
  * @route   POST /api/chats/start
  * @access  Private
  */
 const startOrGetConversation = async (req, res, next) => {
   try {
-    const { bookId, initialMessage, meetupPlace, meetupTime } = req.body;
+    const { bookId, orderId, initialMessage, meetupPlace, meetupTime } = req.body;
 
     if (!bookId || !mongoose.Types.ObjectId.isValid(bookId)) {
       return res.status(400).json({
@@ -135,7 +146,7 @@ const startOrGetConversation = async (req, res, next) => {
       });
     }
 
-    const book = await Book.findById(bookId);
+    const book = await Book.findById(bookId).populate('seller', PARTICIPANT_FIELDS);
     if (!book) {
       return res.status(404).json({
         success: false,
@@ -144,12 +155,49 @@ const startOrGetConversation = async (req, res, next) => {
     }
 
     const buyerId = req.user._id;
-    const sellerId = book.seller;
+    const sellerId = book.seller?._id || book.seller;
+
+    if (!sellerId) {
+      return res.status(404).json({
+        success: false,
+        error: { message: 'Book seller account could not be resolved.', statusCode: 404 }
+      });
+    }
 
     if (sellerId.toString() === buyerId.toString()) {
       return res.status(400).json({
         success: false,
         error: { message: 'You cannot start a buyer chat on your own book listing.', statusCode: 400 }
+      });
+    }
+
+    let verifiedOrderId = null;
+    if (orderId) {
+      if (!mongoose.Types.ObjectId.isValid(orderId)) {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'Invalid orderId.', statusCode: 400 }
+        });
+      }
+      const orderDoc = await Order.findById(orderId);
+      if (
+        !orderDoc ||
+        (orderDoc.buyer.toString() !== buyerId.toString() &&
+          orderDoc.seller.toString() !== buyerId.toString())
+      ) {
+        return res.status(403).json({
+          success: false,
+          error: { message: 'Access denied for specified order.', statusCode: 403 }
+        });
+      }
+      verifiedOrderId = orderDoc._id;
+    }
+
+    const cleanInitial = typeof initialMessage === 'string' ? initialMessage.trim() : '';
+    if (cleanInitial.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Message cannot exceed 2000 characters.', statusCode: 400 }
       });
     }
 
@@ -159,34 +207,69 @@ const startOrGetConversation = async (req, res, next) => {
       seller: sellerId
     });
 
+    // Never create an empty conversation record if no message has been sent yet
+    if (!conversation && !cleanInitial) {
+      return res.status(200).json({
+        success: true,
+        exists: false,
+        conversation: null,
+        draftTarget: {
+          book: {
+            _id: book._id,
+            title: book.title,
+            author: book.author,
+            price: book.price,
+            image: book.image,
+            condition: book.condition
+          },
+          seller: book.seller
+        }
+      });
+    }
+
+    const now = new Date();
     if (!conversation) {
       conversation = new Conversation({
         book: bookId,
+        order: verifiedOrderId,
         buyer: buyerId,
         seller: sellerId,
         meetupPlace: typeof meetupPlace === 'string' ? meetupPlace.trim() : '',
         meetupTime: typeof meetupTime === 'string' ? meetupTime.trim() : '',
-        buyerLastReadAt: new Date(),
+        buyerLastReadAt: now,
         sellerLastReadAt: new Date(0),
-        messages: [],
-        lastMessageAt: new Date()
+        messages: [
+          {
+            sender: buyerId,
+            receiver: sellerId,
+            text: cleanInitial,
+            isRead: false,
+            createdAt: now
+          }
+        ],
+        lastMessageAt: now
       });
     } else {
-      conversation.buyerLastReadAt = new Date();
+      conversation.buyerLastReadAt = now;
+      if (verifiedOrderId && !conversation.order) {
+        conversation.order = verifiedOrderId;
+      }
       if (typeof meetupPlace === 'string' && meetupPlace.trim()) {
         conversation.meetupPlace = meetupPlace.trim();
       }
       if (typeof meetupTime === 'string' && meetupTime.trim()) {
         conversation.meetupTime = meetupTime.trim();
       }
-    }
-
-    if (typeof initialMessage === 'string' && initialMessage.trim()) {
-      conversation.messages.push({
-        sender: buyerId,
-        text: initialMessage.trim()
-      });
-      conversation.lastMessageAt = new Date();
+      if (cleanInitial) {
+        conversation.messages.push({
+          sender: buyerId,
+          receiver: sellerId,
+          text: cleanInitial,
+          isRead: false,
+          createdAt: now
+        });
+        conversation.lastMessageAt = now;
+      }
     }
 
     await conversation.save();
@@ -195,9 +278,11 @@ const startOrGetConversation = async (req, res, next) => {
       Conversation.findById(conversation._id)
     ).lean();
 
-    res.status(200).json({
+    const { unreadCount } = computeUnreadForUser(populated, buyerId);
+    res.status(cleanInitial ? 201 : 200).json({
       success: true,
-      conversation: populated
+      exists: true,
+      conversation: { ...populated, unreadCount }
     });
   } catch (error) {
     next(error);
@@ -205,13 +290,15 @@ const startOrGetConversation = async (req, res, next) => {
 };
 
 /**
- * @desc    Fetch a single private conversation (only buyer or seller allowed)
+ * @desc    Fetch a single private conversation (strictly buyer or seller only)
  * @route   GET /api/chats/:id
  * @access  Private
  */
 const getConversationById = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const { after } = req.query;
+
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
         success: false,
@@ -237,9 +324,24 @@ const getConversationById = async (req, res, next) => {
       });
     }
 
+    const { unreadCount } = computeUnreadForUser(conversation, req.user._id);
+    let filteredMessages = conversation.messages || [];
+    if (typeof after === 'string' && after.trim()) {
+      const afterMs = new Date(after.trim()).getTime();
+      if (!Number.isNaN(afterMs)) {
+        filteredMessages = filteredMessages.filter(
+          (m) => new Date(m.createdAt || 0).getTime() > afterMs
+        );
+      }
+    }
+
     res.status(200).json({
       success: true,
-      conversation
+      conversation: {
+        ...conversation,
+        messages: filteredMessages,
+        unreadCount
+      }
     });
   } catch (error) {
     next(error);
@@ -247,14 +349,15 @@ const getConversationById = async (req, res, next) => {
 };
 
 /**
- * @desc    Send a message or update meetup place/time inside a private conversation
+ * @desc    Send a real message inside a private conversation
  * @route   POST /api/chats/:id/messages
  * @access  Private (Only buyer or seller of that conversation)
  */
 const sendMessage = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { text, meetupPlace, meetupTime } = req.body;
+    const rawText = req.body?.text ?? req.body?.message;
+    const { meetupPlace, meetupTime } = req.body;
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
       return res.status(400).json({
@@ -271,7 +374,6 @@ const sendMessage = async (req, res, next) => {
       });
     }
 
-    // Strict privacy check: reject anyone who is neither buyer nor seller
     if (!isParticipant(conversation, req.user._id)) {
       return res.status(403).json({
         success: false,
@@ -282,36 +384,47 @@ const sendMessage = async (req, res, next) => {
       });
     }
 
-    const cleanText = typeof text === 'string' ? text.trim() : '';
-    const hasMeetupPlace = typeof meetupPlace === 'string';
-    const hasMeetupTime = typeof meetupTime === 'string';
+    const cleanText = typeof rawText === 'string' ? rawText.trim() : '';
+    const hasMeetupPlace = typeof meetupPlace === 'string' && meetupPlace.trim().length > 0;
+    const hasMeetupTime = typeof meetupTime === 'string' && meetupTime.trim().length > 0;
 
     if (!cleanText && !hasMeetupPlace && !hasMeetupTime) {
       return res.status(400).json({
         success: false,
-        error: { message: 'Please enter a message or meetup details.', statusCode: 400 }
+        error: { message: 'Message cannot be empty.', statusCode: 400 }
+      });
+    }
+    if (cleanText.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Message cannot exceed 2000 characters.', statusCode: 400 }
       });
     }
 
-    if (hasMeetupPlace) {
+    const buyerId = (conversation.buyer?._id || conversation.buyer || '').toString();
+    const sellerId = (conversation.seller?._id || conversation.seller || '').toString();
+    const isSenderBuyer = buyerId === req.user._id.toString();
+    const receiverId = isSenderBuyer ? sellerId : buyerId;
+
+    if (typeof meetupPlace === 'string') {
       conversation.meetupPlace = meetupPlace.trim();
     }
-    if (hasMeetupTime) {
+    if (typeof meetupTime === 'string') {
       conversation.meetupTime = meetupTime.trim();
     }
+
+    const now = new Date();
     if (cleanText) {
       conversation.messages.push({
         sender: req.user._id,
-        text: cleanText
+        receiver: receiverId,
+        text: cleanText,
+        isRead: false,
+        createdAt: now
       });
     }
-    const now = new Date();
     conversation.lastMessageAt = now;
 
-    // Sender has seen up to now; recipient's lastReadAt stays older so they get notified
-    const isSenderBuyer =
-      (conversation.buyer?._id || conversation.buyer || '').toString() ===
-      req.user._id.toString();
     if (isSenderBuyer) {
       conversation.buyerLastReadAt = now;
     } else {
@@ -324,9 +437,10 @@ const sendMessage = async (req, res, next) => {
       Conversation.findById(conversation._id)
     ).lean();
 
+    const { unreadCount } = computeUnreadForUser(populated, req.user._id);
     res.status(201).json({
       success: true,
-      conversation: { ...populated, unreadCount: 0 }
+      conversation: { ...populated, unreadCount }
     });
   } catch (error) {
     next(error);
@@ -334,7 +448,7 @@ const sendMessage = async (req, res, next) => {
 };
 
 /**
- * @desc    Mark a private conversation as read by the current participant
+ * @desc    Mark received messages inside a private conversation as read (receiver only)
  * @route   PATCH /api/chats/:id/read
  * @access  Private (Only buyer or seller of that conversation)
  */
@@ -366,16 +480,30 @@ const markConversationAsRead = async (req, res, next) => {
       });
     }
 
+    const uid = req.user._id.toString();
     const isBuyer =
-      (conversation.buyer?._id || conversation.buyer || '').toString() ===
-      req.user._id.toString();
-    if (isBuyer) {
-      conversation.buyerLastReadAt = new Date();
-    } else {
-      conversation.sellerLastReadAt = new Date();
+      (conversation.buyer?._id || conversation.buyer || '').toString() === uid;
+    const now = new Date();
+
+    let modified = false;
+    for (const msg of conversation.messages) {
+      const msgSender = (msg.sender?._id || msg.sender || '').toString();
+      if (msgSender && msgSender !== uid && !msg.isRead) {
+        msg.isRead = true;
+        msg.readAt = now;
+        modified = true;
+      }
     }
 
-    await conversation.save();
+    if (isBuyer) {
+      conversation.buyerLastReadAt = now;
+    } else {
+      conversation.sellerLastReadAt = now;
+    }
+
+    if (modified || conversation.isModified()) {
+      await conversation.save();
+    }
 
     res.status(200).json({
       success: true,

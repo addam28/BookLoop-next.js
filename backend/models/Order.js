@@ -51,6 +51,15 @@ const orderSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    pickupDetails: {
+      location: { type: String, trim: true, default: '' },
+      instructions: { type: String, trim: true, default: '' },
+      pickupDate: { type: String, trim: true, default: '' },
+      pickupTime: { type: String, trim: true, default: '' },
+      additionalMessage: { type: String, trim: true, default: '' },
+      updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      updatedAt: { type: Date, default: null }
+    },
     cancellationReason: {
       type: String,
       trim: true,

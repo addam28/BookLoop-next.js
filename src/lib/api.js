@@ -161,8 +161,29 @@ export const ordersAPI = {
   getMyOrders: () => apiRequest("/orders/my-orders", { method: "GET" }),
   getMySales: () => apiRequest("/orders/sales", { method: "GET" }),
   getById: (id) => apiRequest(`/orders/${id}`, { method: "GET" }),
-  updateStatus: (id, status, note = "") =>
-    apiRequest(`/orders/${id}/status`, { method: "PATCH", body: { status, note } }),
+  updateStatus: (id, status, noteOrPayload = "") => {
+    const body =
+      noteOrPayload && typeof noteOrPayload === "object"
+        ? { status, ...noteOrPayload }
+        : { status, note: noteOrPayload };
+    return apiRequest(`/orders/${id}/status`, { method: "PATCH", body });
+  },
+  updatePickupDetails: (id, pickupDetails) =>
+    apiRequest(`/orders/${id}/pickup-details`, {
+      method: "PATCH",
+      body: { pickupDetails },
+    }),
+  getMessages: (id, after = "") => {
+    const qs = after ? `?after=${encodeURIComponent(after)}` : "";
+    return apiRequest(`/orders/${id}/messages${qs}`, { method: "GET" });
+  },
+  sendMessage: (id, message) =>
+    apiRequest(`/orders/${id}/messages`, {
+      method: "POST",
+      body: { message },
+    }),
+  markMessagesRead: (id) =>
+    apiRequest(`/orders/${id}/messages/read`, { method: "PATCH" }),
   getSellerAnalytics: () => apiRequest("/seller/analytics", { method: "GET" }),
 };
 
@@ -200,6 +221,23 @@ export const notificationsAPI = {
 export const sellerAPI = {
   getAnalytics: () => apiRequest("/seller/analytics", { method: "GET" }),
   getPublicProfile: (id) => apiRequest(`/auth/seller/${id}`, { method: "GET" }),
+};
+
+export const chatsAPI = {
+  getAll: () => apiRequest("/chats", { method: "GET" }),
+  getUnreadCount: () => apiRequest("/chats/unread-count", { method: "GET" }),
+  startOrGet: (payload) =>
+    apiRequest("/chats/start", { method: "POST", body: payload }),
+  getById: (id, after = "") => {
+    const qs = after ? `?after=${encodeURIComponent(after)}` : "";
+    return apiRequest(`/chats/${id}${qs}`, { method: "GET" });
+  },
+  sendMessage: (id, payload) =>
+    apiRequest(`/chats/${id}/messages`, {
+      method: "POST",
+      body: typeof payload === "string" ? { text: payload } : payload,
+    }),
+  markRead: (id) => apiRequest(`/chats/${id}/read`, { method: "PATCH" }),
 };
 
 export const adminAPI = {

@@ -48,8 +48,9 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { useBookContext, normalizeOrderRecord } from "@/context/BookContext";
-import { sellerAPI, booksAPI } from "@/lib/api";
+import { sellerAPI, booksAPI, chatsAPI } from "@/lib/api";
 import BookPhotoUploader, { resolveUploadedPhotoUrls } from "@/components/BookPhotoUploader";
+import PickupDetailsModal from "@/components/PickupDetailsModal";
 
 export default function SellerDashboardPage() {
   const router = useRouter();
@@ -67,8 +68,9 @@ export default function SellerDashboardPage() {
   const updateExchangeRequestStatus = context?.updateExchangeRequestStatus;
   const contextSales = context?.sales || [];
   const updateOrderStatus = context?.updateOrderStatus;
-  const conversations = context?.conversations || [];
-  const sendConversationMessage = context?.sendConversationMessage;
+  const updateOrderPickupDetails = context?.updateOrderPickupDetails;
+  const refreshChatUnread = context?.refreshChatUnread;
+  const unreadChatCount = context?.unreadChatCount || 0;
 
   const [activeTab, setActiveTab] = useState("overview");
   const [exchangeFilter, setExchangeFilter] = useState("all");
@@ -77,6 +79,22 @@ export default function SellerDashboardPage() {
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [analyticsError, setAnalyticsError] = useState(null);
   const [busyOrderId, setBusyOrderId] = useState(null);
+  const [pickupOrderTarget, setPickupOrderTarget] = useState(null); // { order, mode: 'ready' | 'edit' }
+  const [realChats, setRealChats] = useState([]);
+  const [sendingReply, setSendingReply] = useState(false);
+
+  const loadChats = React.useCallback(async () => {
+    if (!currentUser?.isLoggedIn) {
+      setRealChats([]);
+      return;
+    }
+    try {
+      const res = await chatsAPI.getAll();
+      setRealChats(Array.isArray(res?.conversations) ? res.conversations : []);
+    } catch {
+      // keep empty on error
+    }
+  }, [currentUser?.isLoggedIn]);
 
   const loadAnalytics = React.useCallback(async () => {
     if (!currentUser?.isLoggedIn) {
@@ -99,8 +117,9 @@ export default function SellerDashboardPage() {
   React.useEffect(() => {
     if (!authLoading) {
       loadAnalytics();
+      loadChats();
     }
-  }, [authLoading, loadAnalytics, books.length, contextSales.length]);
+  }, [authLoading, loadAnalytics, loadChats, books.length, contextSales.length]);
 
   const sellerBooks = useMemo(() => {
     if (context?.userListings && Array.isArray(context.userListings)) {
@@ -274,6 +293,8 @@ export default function SellerDashboardPage() {
       status: (ord.status || "pending").toLowerCase(),
       statusLabel: ord.statusLabel || ord.status,
       meetupLocation: ord.meetupLocation || "Central University Library",
+      pickupDetails: ord.pickupDetails || null,
+      unreadMessageCount: Number(ord.unreadMessageCount) || 0,
     }));
   }, [analytics, contextSales]);
 
@@ -290,90 +311,104 @@ export default function SellerDashboardPage() {
     }
   };
 
-  // Messages derived from BookContext (Requirement 9 & 10)
-  const displayMessages = useMemo(() => {
-    if (Array.isArray(conversations) && conversations.length > 0) {
-      return conversations.map((c) => {
-        const lastMsg =
-          c.messages && c.messages.length > 0
-            ? c.messages[c.messages.length - 1]
-            : null;
-        return {
-          id: c.id,
-          sender: c.user?.name || "Student Buyer",
-          dept: c.user?.dept || "Campus Student",
-          avatar:
-            c.user?.avatar ||
-            "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120",
-          book: c.book?.title || "Campus Textbook",
-          lastMessage: lastMsg?.text || "Hi! Is this book still available?",
-          time: lastMsg?.time || "Today",
-          unread: Boolean(c.unread),
-          allMessages: c.messages || [],
-        };
-      });
+  const handleSellerPickupSubmit = async (pickupDetails) => {
+    if (!pickupOrderTarget?.order) return;
+    const ordId = pickupOrderTarget.order.id;
+    setBusyOrderId(ordId);
+    try {
+      const res =
+        pickupOrderTarget.mode === "edit"
+          ? await updateOrderPickupDetails(ordId, pickupDetails)
+          : await updateOrderStatus(ordId, "ready_for_pickup", { pickupDetails });
+      if (res?.success) {
+        setPickupOrderTarget(null);
+        await loadAnalytics();
+      }
+    } finally {
+      setBusyOrderId(null);
     }
-    return [
-      {
-        id: "conv-1",
-        sender: "Sneha Patel",
-        dept: "IT 3rd Year",
-        avatar:
-          "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=120",
-        book: "Introduction to Algorithms (CLRS)",
-        lastMessage: "Hi Aarav! Is CLRS still available? Can we meet at the library around 3 PM today?",
-        time: "10 mins ago",
-        unread: true,
-        allMessages: [],
-      },
-      {
-        id: "conv-2",
-        sender: "Rohan Verma",
-        dept: "Mechanical 2nd Year",
-        avatar:
-          "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=120",
-        book: "Clean Code",
-        lastMessage: "Thanks for the deal yesterday! The book was in excellent condition.",
-        time: "Yesterday",
-        unread: false,
-        allMessages: [],
-      },
-    ];
-  }, [conversations]);
+  };
+
+  // Real MongoDB conversations for Seller Dashboard Messages tab
+  const displayMessages = useMemo(() => {
+    const myUid = String(currentUser?._id || currentUser?.id || "");
+    return (Array.isArray(realChats) ? realChats : []).map((c) => {
+      const isBuyer = String(c.buyer?._id || c.buyer || "") === myUid;
+      const other = isBuyer ? c.seller : c.buyer;
+      const msgs = Array.isArray(c.messages) ? c.messages : [];
+      const lastMsg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+      return {
+        id: c._id,
+        sender: other?.name || "Student",
+        dept: [other?.department, other?.university].filter(Boolean).join(" • ") || "Campus Student",
+        avatar: other?.avatar || "",
+        book: c.book?.title || "Book Listing",
+        lastMessage: lastMsg?.text || "",
+        time: lastMsg?.createdAt
+          ? new Date(lastMsg.createdAt).toLocaleString("en-IN", {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "",
+        unread: (Number(c.unreadCount) || 0) > 0,
+        unreadCount: Number(c.unreadCount) || 0,
+        allMessages: msgs.map((m) => ({
+          id: m._id,
+          senderId: String(m.sender?._id || m.sender || ""),
+          text: m.text,
+          time: m.createdAt
+            ? new Date(m.createdAt).toLocaleString("en-IN", {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "",
+        })),
+      };
+    });
+  }, [realChats, currentUser?._id, currentUser?.id]);
 
   const [selectedMessageId, setSelectedMessageId] = useState(null);
   const selectedMessage = useMemo(() => {
+    if (displayMessages.length === 0) return null;
     if (selectedMessageId) {
-      return displayMessages.find((m) => m.id === selectedMessageId) || displayMessages[0];
+      return displayMessages.find((m) => String(m.id) === String(selectedMessageId)) || displayMessages[0];
     }
     return displayMessages[0];
   }, [displayMessages, selectedMessageId]);
 
   const [replyText, setReplyText] = useState("");
 
-  const handleSendReply = (e) => {
+  const handleSendReply = async (e) => {
     e.preventDefault();
-    if (replyText.trim() && selectedMessage) {
-      if (sendConversationMessage) {
-        sendConversationMessage(selectedMessage.id, {
-          text: replyText.trim(),
-          senderRole: "Seller",
-          senderName: currentUser?.name || "Aarav Sharma",
-        });
+    const clean = replyText.trim();
+    if (!clean || !selectedMessage || sendingReply) return;
+    setSendingReply(true);
+    try {
+      const res = await chatsAPI.sendMessage(selectedMessage.id, { text: clean });
+      if (res?.conversation) {
+        await loadChats();
+        if (refreshChatUnread) refreshChatUnread();
+        setReplyText("");
       }
-      showToast(`Reply sent to ${selectedMessage.sender}!`, "success");
-      setReplyText("");
+    } catch (err) {
+      showToast(err.message || "Failed to send message", "error");
+    } finally {
+      setSendingReply(false);
     }
   };
 
   // Profile Form state
   const [profileForm, setProfileForm] = useState({
-    name: currentUser?.name || "Aarav Sharma",
-    email: currentUser?.email || "aarav.sharma@dtu.ac.in",
-    college: currentUser?.college || "Delhi Technological University (DTU)",
-    department: currentUser?.department || "Computer Science & Engineering",
-    phone: currentUser?.phone || "+91 98765 43210",
-    upiId: currentUser?.upiId || "aarav.sharma@okhdfcbank",
+    name: currentUser?.name || "",
+    email: currentUser?.email || "",
+    college: currentUser?.university || currentUser?.college || "",
+    department: currentUser?.department || "",
+    phone: currentUser?.phone || "",
+    upiId: currentUser?.upiId || "",
   });
 
   const handleSaveProfile = (e) => {
@@ -407,7 +442,13 @@ export default function SellerDashboardPage() {
       count: exchangeRequests.length,
       badge: pendingExchangeCount > 0 ? `${pendingExchangeCount} New` : undefined,
     },
-    { id: "messages", label: "Messages", icon: MessageSquare, badge: "1 New" },
+    {
+      id: "messages",
+      label: "Messages",
+      icon: MessageSquare,
+      count: displayMessages.length,
+      badge: unreadChatCount > 0 ? `${unreadChatCount} Unread` : undefined,
+    },
     { id: "profile", label: "Profile", icon: User },
   ];
 
@@ -453,14 +494,14 @@ export default function SellerDashboardPage() {
             {/* Seller Info Header */}
             <div className="flex items-center gap-3 pb-4 border-b border-stone-100">
               <div className="w-12 h-12 rounded-2xl bg-[#0F382C] text-amber-300 font-bold flex items-center justify-center text-base shadow-md shrink-0">
-                {currentUser?.name?.charAt(0) || "A"}
+                {currentUser?.name?.charAt(0) || "S"}
               </div>
               <div className="min-w-0">
                 <h3 className="font-bold text-stone-900 text-sm truncate">
-                  {currentUser?.name || "Aarav Sharma"}
+                  {currentUser?.name || "Student Seller"}
                 </h3>
                 <p className="text-[11px] text-stone-500 truncate">
-                  {currentUser?.college?.split("(")[0] || "DTU Delhi"}
+                  {currentUser?.university || currentUser?.college?.split("(")[0] || "Campus Member"}
                 </p>
                 <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-700 mt-0.5">
                   <ShieldCheck className="w-3 h-3" />
@@ -1344,22 +1385,44 @@ export default function SellerDashboardPage() {
                             <button
                               type="button"
                               disabled={busyOrderId === ord.id}
-                              onClick={() => handleSellerOrderAction(ord.id, "ready_for_pickup")}
+                              onClick={() => setPickupOrderTarget({ order: ord, mode: "ready" })}
                               className="px-3 py-1.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold cursor-pointer disabled:opacity-50"
                             >
                               Ready for Pickup
                             </button>
                           )}
                           {ord.status === "ready_for_pickup" && (
-                            <button
-                              type="button"
-                              disabled={busyOrderId === ord.id}
-                              onClick={() => handleSellerOrderAction(ord.id, "completed")}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                            >
-                              Mark Completed
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={busyOrderId === ord.id}
+                                onClick={() => setPickupOrderTarget({ order: ord, mode: "edit" })}
+                                className="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                Edit Pickup
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyOrderId === ord.id}
+                                onClick={() => handleSellerOrderAction(ord.id, "completed")}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                Mark Completed
+                              </button>
+                            </>
                           )}
+                          <Link
+                            href={`/orders/${ord.id}#order-chat`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5 text-amber-700" />
+                            <span>Message Buyer</span>
+                            {ord.unreadMessageCount > 0 && (
+                              <span className="min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center">
+                                {ord.unreadMessageCount}
+                              </span>
+                            )}
+                          </Link>
                           <Link
                             href={`/orders/${ord.id}`}
                             className="px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-bold text-[#0F382C]"
@@ -1554,15 +1617,33 @@ export default function SellerDashboardPage() {
             </div>
           )}
 
-          {/* TAB 5: MESSAGES */}
+          {/* TAB 5: MESSAGES (Real MongoDB Conversations Only) */}
           {activeTab === "messages" && (
+            displayMessages.length === 0 ? (
+              <div className="bg-white rounded-3xl p-12 border border-stone-200 shadow-sm text-center space-y-3 animate-in fade-in duration-200">
+                <MessageSquare className="w-10 h-10 text-stone-300 mx-auto" />
+                <h2 className="text-lg font-extrabold text-stone-900">
+                  No conversations yet.
+                </h2>
+                <p className="text-xs text-stone-500 max-w-md mx-auto">
+                  Start a conversation with a book seller to discuss a book or arrange a
+                  campus handover.
+                </p>
+                <Link
+                  href="/books"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold"
+                >
+                  Browse Books
+                </Link>
+              </div>
+            ) : (
             <div className="bg-white rounded-3xl border border-stone-200 shadow-md overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[500px] animate-in fade-in duration-200">
               {/* Message Threads List */}
               <div className="md:col-span-5 border-r border-stone-200 p-4 space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-stone-100">
                   <h2 className="font-bold text-stone-900 text-sm flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 text-[#0F382C]" />
-                    <span>Buyer Inquiries ({displayMessages.length})</span>
+                    <span>Conversations ({displayMessages.length})</span>
                   </h2>
                   <Link
                     href="/messages"
@@ -1577,19 +1658,33 @@ export default function SellerDashboardPage() {
                     <button
                       key={msg.id}
                       type="button"
-                      onClick={() => setSelectedMessageId(msg.id)}
-                      className={`w-full text-left p-3 rounded-2xl border transition-all ${
+                      onClick={() => {
+                        setSelectedMessageId(msg.id);
+                        if (msg.unread) {
+                          chatsAPI.markRead(msg.id).then(() => {
+                            loadChats();
+                            if (refreshChatUnread) refreshChatUnread();
+                          }).catch(() => {});
+                        }
+                      }}
+                      className={`w-full text-left p-3 rounded-2xl border transition-all cursor-pointer ${
                         selectedMessage?.id === msg.id
                           ? "bg-amber-50/70 border-amber-300 shadow-xs"
                           : "border-stone-100 hover:bg-stone-50"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 mb-1">
-                        <img
-                          src={msg.avatar}
-                          alt={msg.sender}
-                          className="w-8 h-8 rounded-full object-cover"
-                        />
+                        {msg.avatar ? (
+                          <img
+                            src={msg.avatar}
+                            alt={msg.sender}
+                            className="w-8 h-8 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-8 h-8 rounded-full bg-[#0F382C]/10 text-[#0F382C] font-bold text-xs flex items-center justify-center shrink-0">
+                            {msg.sender.charAt(0).toUpperCase()}
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <p className="font-bold text-xs text-stone-900 truncate">
                             {msg.sender}
@@ -1629,38 +1724,33 @@ export default function SellerDashboardPage() {
                   </div>
 
                   <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
-                    {selectedMessage?.allMessages && selectedMessage.allMessages.length > 0 ? (
-                      selectedMessage.allMessages.map((m) => {
-                        const isMe = m.senderRole === "Seller" || m.senderName === "You";
-                        return (
+                    {(selectedMessage?.allMessages || []).map((m) => {
+                      const myUid = String(currentUser?._id || currentUser?.id || "");
+                      const isMe = m.senderId === myUid;
+                      return (
+                        <div
+                          key={m.id}
+                          className={`flex ${isMe ? "justify-end" : "justify-start"}`}
+                        >
                           <div
-                            key={m.id || Math.random()}
-                            className={`flex ${isMe ? "justify-end" : "justify-start"}`}
+                            className={`p-3 rounded-2xl text-xs max-w-sm ${
+                              isMe
+                                ? "bg-[#0F382C] text-white rounded-br-none"
+                                : "bg-stone-100 text-stone-800 rounded-bl-none"
+                            }`}
                           >
-                            <div
-                              className={`p-3 rounded-2xl text-xs max-w-sm ${
-                                isMe
-                                  ? "bg-[#0F382C] text-white rounded-br-none"
-                                  : "bg-stone-100 text-stone-800 rounded-bl-none"
+                            <p>{m.text}</p>
+                            <span
+                              className={`text-[9px] block mt-1 ${
+                                isMe ? "text-amber-300/80 text-right" : "text-stone-400"
                               }`}
                             >
-                              <p>{m.text}</p>
-                              <span
-                                className={`text-[9px] block mt-1 ${
-                                  isMe ? "text-amber-300/80 text-right" : "text-stone-400"
-                                }`}
-                              >
-                                {m.time}
-                              </span>
-                            </div>
+                              {m.time}
+                            </span>
                           </div>
-                        );
-                      })
-                    ) : (
-                      <div className="p-3.5 rounded-2xl bg-stone-100 text-xs text-stone-800 max-w-sm">
-                        {selectedMessage?.lastMessage}
-                      </div>
-                    )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1670,19 +1760,21 @@ export default function SellerDashboardPage() {
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Type your message / confirm meetup spot..."
+                    placeholder="Write a real message..."
                     className="flex-1 px-3.5 py-2 text-xs rounded-xl border border-stone-200 focus:outline-none focus:border-[#0F382C]"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-[#0F382C] text-amber-300 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow"
+                    disabled={sendingReply || !replyText.trim()}
+                    className="px-4 py-2 bg-[#0F382C] text-amber-300 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow disabled:opacity-50 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Send</span>
+                    <span>{sendingReply ? "Sending..." : "Send"}</span>
                   </button>
                 </form>
               </div>
             </div>
+            )
           )}
 
           {/* TAB 6: PROFILE */}
@@ -1966,6 +2058,18 @@ export default function SellerDashboardPage() {
           </div>
         </div>
       )}
+
+      {/* Seller Pickup Details Modal */}
+      <PickupDetailsModal
+        isOpen={Boolean(pickupOrderTarget)}
+        mode={pickupOrderTarget?.mode || "ready"}
+        initialDetails={pickupOrderTarget?.order?.pickupDetails}
+        fallbackLocation={pickupOrderTarget?.order?.meetupLocation}
+        bookTitle={pickupOrderTarget?.order?.bookTitle || "Book Order"}
+        submitting={Boolean(pickupOrderTarget && busyOrderId === pickupOrderTarget.order?.id)}
+        onClose={() => setPickupOrderTarget(null)}
+        onSubmit={handleSellerPickupSubmit}
+      />
     </div>
   );
 }

@@ -699,11 +699,11 @@ export default function BookDetailPage() {
                 )}
                 {!isOwner && (
                   <Link
-                    href="/messages"
+                    href={`/messages?bookId=${book.id}`}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F382C] text-amber-300 text-xs font-bold"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
-                    <span>Chat</span>
+                    <span>Message Seller</span>
                   </Link>
                 )}
               </div>

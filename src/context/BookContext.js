@@ -9,6 +9,7 @@ import {
   ordersAPI,
   exchangesAPI,
   notificationsAPI,
+  chatsAPI,
 } from '@/lib/api';
 import { BOOK_FALLBACK_IMAGE, resolveBookGallery } from '@/lib/bookImages';
 
@@ -91,7 +92,14 @@ export function normalizeOrderRecord(o) {
     sellerDept: o.seller?.department || o.sellerDept || 'Academic',
     buyerName: o.buyer?.name || o.buyerName || 'Student Buyer',
     orderDate: o.orderDate || createdDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-    meetupLocation: o.meetupLocation || bookObj?.meetupLocation || 'Central University Library',
+    meetupLocation:
+      o.pickupDetails?.location ||
+      o.meetupLocation ||
+      bookObj?.meetupLocation ||
+      'Central University Library',
+    pickupDetails: o.pickupDetails || null,
+    unreadMessageCount: Number(o.unreadMessageCount) || 0,
+    lastMessage: o.lastMessage || null,
     isCancelEligible: ['pending', 'confirmed', 'ready_for_pickup'].includes(rawStatus),
     timeline: Array.isArray(o.timeline) ? o.timeline : [],
   };
@@ -116,6 +124,7 @@ export function BookProvider({ children }) {
   const [exchangeRequests, setExchangeRequests] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
   // UI state (modals, drawers, toasts)
   const [searchQuery, setSearchQuery] = useState('');
@@ -163,7 +172,7 @@ export function BookProvider({ children }) {
   // 2. Fetch authenticated user data (Cart, Wishlist, Listings, Orders, Exchanges, Notifications)
   const fetchUserData = useCallback(async () => {
     try {
-      const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes, notifRes] =
+      const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes, notifRes, chatUnreadRes] =
         await Promise.allSettled([
           cartAPI.get(),
           wishlistAPI.get(),
@@ -172,6 +181,7 @@ export function BookProvider({ children }) {
           ordersAPI.getMySales(),
           exchangesAPI.getAll(),
           notificationsAPI.getAll({ limit: 30 }),
+          chatsAPI.getUnreadCount(),
         ]);
 
       if (cartRes.status === 'fulfilled' && cartRes.value?.cart) {
@@ -212,6 +222,10 @@ export function BookProvider({ children }) {
         const list = notifRes.value.notifications || notifRes.value.data || [];
         setNotifications(Array.isArray(list) ? list : []);
         setUnreadNotificationCount(Number(notifRes.value.unreadCount) || 0);
+      }
+
+      if (chatUnreadRes.status === 'fulfilled' && chatUnreadRes.value) {
+        setUnreadChatCount(Number(chatUnreadRes.value.totalUnread) || 0);
       }
     } catch (err) {
       console.error('Error fetching user data:', err);
@@ -259,6 +273,14 @@ export function BookProvider({ children }) {
             }
           })
           .catch(() => {});
+        chatsAPI
+          .getUnreadCount()
+          .then((res) => {
+            if (res) {
+              setUnreadChatCount(Number(res.totalUnread) || 0);
+            }
+          })
+          .catch(() => {});
       }, 30000);
       return () => clearInterval(timer);
     } else {
@@ -270,6 +292,7 @@ export function BookProvider({ children }) {
       setExchangeRequests([]);
       setNotifications([]);
       setUnreadNotificationCount(0);
+      setUnreadChatCount(0);
     }
   }, [currentUser, fetchUserData]);
 
@@ -549,9 +572,9 @@ export function BookProvider({ children }) {
     return null;
   };
 
-  const updateOrderStatus = async (orderId, status, note = '') => {
+  const updateOrderStatus = async (orderId, status, noteOrExtra = '') => {
     try {
-      const res = await ordersAPI.updateStatus(orderId, status, note);
+      const res = await ordersAPI.updateStatus(orderId, status, noteOrExtra);
       const updatedRaw = res?.order || res?.data;
       if (updatedRaw) {
         const updated = normalizeOrderRecord(updatedRaw);
@@ -569,6 +592,29 @@ export function BookProvider({ children }) {
       return { success: false, message: res?.message || 'Failed to update order status' };
     } catch (err) {
       showToast(err.message || 'Could not update order status', 'error');
+      return { success: false, message: err.message };
+    }
+  };
+
+  const updateOrderPickupDetails = async (orderId, pickupDetails) => {
+    try {
+      const res = await ordersAPI.updatePickupDetails(orderId, pickupDetails);
+      const updatedRaw = res?.order || res?.data;
+      if (updatedRaw) {
+        const updated = normalizeOrderRecord(updatedRaw);
+        setOrders((prev) =>
+          prev.map((ord) => ((ord._id || ord.id) === orderId ? updated : ord))
+        );
+        setSales((prev) =>
+          prev.map((sale) => ((sale._id || sale.id) === orderId ? updated : sale))
+        );
+        showToast(res?.message || 'Pickup details shared with buyer.', 'success');
+        fetchUserData();
+        return { success: true, order: updated };
+      }
+      return { success: false, message: res?.message || 'Failed to update pickup details' };
+    } catch (err) {
+      showToast(err.message || 'Could not update pickup details', 'error');
       return { success: false, message: err.message };
     }
   };
@@ -662,6 +708,21 @@ export function BookProvider({ children }) {
     }
   };
 
+  const refreshChatUnread = useCallback(async () => {
+    if (!currentUser?.isLoggedIn) {
+      setUnreadChatCount(0);
+      return 0;
+    }
+    try {
+      const res = await chatsAPI.getUnreadCount();
+      const count = Number(res?.totalUnread) || 0;
+      setUnreadChatCount(count);
+      return count;
+    } catch {
+      return 0;
+    }
+  }, [currentUser?.isLoggedIn]);
+
   // Helper getters
   const getUserBookListings = (userId) => {
     const targetId = userId || currentUser?._id || currentUser?.id;
@@ -734,6 +795,7 @@ export function BookProvider({ children }) {
     addOrder,
     cancelOrder,
     updateOrderStatus,
+    updateOrderPickupDetails,
 
     // Exchanges
     exchangeRequests,
@@ -743,12 +805,14 @@ export function BookProvider({ children }) {
     updateExchangeRequestStatus,
     updateExchangeStatus: updateExchangeRequestStatus,
 
-    // Notifications
+    // Notifications & Real Chat Unread
     notifications,
     unreadNotificationCount,
+    unreadChatCount,
     fetchNotifications,
     markNotificationRead,
     markAllNotificationsRead,
+    refreshChatUnread,
 
     // UI State
     searchQuery,
