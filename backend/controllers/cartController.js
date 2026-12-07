@@ -109,6 +109,69 @@ const addToCart = async (req, res, next) => {
 };
 
 /**
+ * @desc    Set exact quantity (>= 1) for an existing cart item
+ * @route   PATCH /api/cart/items/:bookId
+ * @access  Private
+ */
+const updateCartItemQuantity = async (req, res, next) => {
+  try {
+    const { bookId } = req.params;
+    const { quantity } = req.body;
+
+    if (!bookId || !mongoose.Types.ObjectId.isValid(bookId)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Valid bookId is required.', statusCode: 400 }
+      });
+    }
+
+    const parsedQty = Number(quantity);
+    if (!Number.isInteger(parsedQty) || parsedQty < 1) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Quantity must be an integer of at least 1.', statusCode: 400 }
+      });
+    }
+
+    const cart = await Cart.findOne({ user: req.user._id });
+    if (!cart) {
+      return res.status(404).json({
+        success: false,
+        error: { message: 'Cart not found.', statusCode: 404 }
+      });
+    }
+
+    const existingItemIndex = cart.items.findIndex(
+      (item) => item.book.toString() === bookId.toString()
+    );
+
+    if (existingItemIndex === -1) {
+      return res.status(404).json({
+        success: false,
+        error: { message: 'Item not found in cart.', statusCode: 404 }
+      });
+    }
+
+    cart.items[existingItemIndex].quantity = parsedQty;
+    await cart.save();
+
+    const populatedCart = await Cart.findById(cart._id).populate({
+      path: 'items.book',
+      populate: { path: 'seller', select: SELLER_SAFE_FIELDS }
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Cart quantity updated successfully.',
+      data: populatedCart,
+      cart: populatedCart
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
  * @desc    Remove an item from cart
  * @route   DELETE /api/cart/items/:bookId
  * @access  Private
@@ -157,5 +220,6 @@ const removeFromCart = async (req, res, next) => {
 module.exports = {
   getCart,
   addToCart,
+  updateCartItemQuantity,
   removeFromCart
 };

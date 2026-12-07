@@ -191,6 +191,8 @@ export const booksAPI = {
 export const cartAPI = {
   get: () => apiRequest("/cart", { method: "GET" }),
   addItem: (bookId, quantity = 1) => apiRequest("/cart/items", { method: "POST", body: { bookId, quantity } }),
+  updateItemQuantity: (bookId, quantity) =>
+    apiRequest(`/cart/items/${bookId}`, { method: "PATCH", body: { quantity } }),
   removeItem: (bookId) => apiRequest(`/cart/items/${bookId}`, { method: "DELETE" }),
 };
 

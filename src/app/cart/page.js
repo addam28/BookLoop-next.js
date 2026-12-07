@@ -286,7 +286,9 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.id, -1)}
-                            className="p-1.5 text-stone-500 hover:text-stone-900 transition-colors"
+                            disabled={(item.quantity || 1) <= 1}
+                            aria-label="Decrease quantity"
+                            className="p-1.5 text-stone-500 hover:text-stone-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             title="Decrease quantity"
                           >
                             <Minus className="w-3 h-3" />
@@ -297,6 +299,7 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => updateQuantity(item.id, 1)}
+                            aria-label="Increase quantity"
                             className="p-1.5 text-stone-500 hover:text-stone-900 transition-colors"
                             title="Increase quantity"
                           >

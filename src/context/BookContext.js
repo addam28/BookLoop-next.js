@@ -133,6 +133,7 @@ export function BookProvider({ children }) {
   // Refs for strict per-user async race-condition protection
   const activeUserIdRef = useRef(null);
   const fetchGenerationRef = useRef(0);
+  const cartUpdateSeqRef = useRef({});
 
   const clearUserScopedState = useCallback(() => {
     setUserListings([]);
@@ -454,6 +455,14 @@ export function BookProvider({ children }) {
     return { success: true };
   };
 
+  const mapCartItems = (cart) =>
+    (cart?.items || [])
+      .filter((item) => item && item.book)
+      .map((item) => ({
+        ...normalizeBookRecord(item.book),
+        quantity: Number(item.quantity) || 1,
+      }));
+
   // Cart Actions
   const addToCart = async (book, quantity = 1) => {
     if (!currentUser?.isLoggedIn) {
@@ -466,8 +475,12 @@ export function BookProvider({ children }) {
     if (!bookId) return false;
 
     try {
-      await cartAPI.addItem(bookId, quantity);
-      await fetchUserData();
+      const res = await cartAPI.addItem(bookId, Math.max(1, Number(quantity) || 1));
+      if (res?.cart) {
+        setCartItems(mapCartItems(res.cart));
+      } else {
+        await fetchUserData();
+      }
       showToast(`Added "${book.title}" to cart`, 'success');
       return true;
     } catch (err) {
@@ -487,13 +500,46 @@ export function BookProvider({ children }) {
   };
 
   const updateCartQuantity = async (bookId, delta) => {
-    const item = cartItems.find((i) => (i._id || i.id) === bookId);
+    const item = cartItems.find((i) => String(i._id || i.id) === String(bookId));
     if (!item) return;
-    const newQty = (item.quantity || 1) + delta;
-    if (newQty <= 0) {
-      await removeFromCart(bookId);
-    } else {
-      await addToCart(item, delta);
+
+    const currentQty = Math.max(1, Number(item.quantity) || 1);
+    const step = Number(delta) || 0;
+    if (step === 0) return;
+
+    const targetQty = currentQty + step;
+    if (targetQty < 1) {
+      // Minimum quantity is 1; do not decrement below 1 or accidentally increment
+      if (currentQty !== 1) {
+        setCartItems((prev) =>
+          prev.map((i) => (String(i._id || i.id) === String(bookId) ? { ...i, quantity: 1 } : i))
+        );
+      }
+      return;
+    }
+
+    const bookKey = String(bookId);
+    const seq = (cartUpdateSeqRef.current[bookKey] || 0) + 1;
+    cartUpdateSeqRef.current[bookKey] = seq;
+
+    // Immediate UI update for subtotal, total, and header badge
+    setCartItems((prev) =>
+      prev.map((i) => (String(i._id || i.id) === bookKey ? { ...i, quantity: targetQty } : i))
+    );
+
+    try {
+      const res = await cartAPI.updateItemQuantity(bookId, targetQty);
+      if (cartUpdateSeqRef.current[bookKey] !== seq) return;
+      if (res?.cart) {
+        setCartItems(mapCartItems(res.cart));
+      }
+    } catch (err) {
+      if (cartUpdateSeqRef.current[bookKey] !== seq) return;
+      // Roll back on failure
+      setCartItems((prev) =>
+        prev.map((i) => (String(i._id || i.id) === bookKey ? { ...i, quantity: currentQty } : i))
+      );
+      showToast(err.message || 'Failed to update quantity', 'error');
     }
   };
 
