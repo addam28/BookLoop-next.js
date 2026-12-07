@@ -17,7 +17,6 @@ import {
   Tag,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
-import { featuredBooksData } from "@/data/booksData";
 import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function WishlistPage() {
@@ -30,18 +29,14 @@ export default function WishlistPage() {
     showToast,
   } = useBookContext();
 
-  // Resolve saved books from context/data
+  // Resolve saved books strictly from the authenticated user's wishlist and live catalog
   const wishlistedBooks = useMemo(() => {
     if (!wishlist || !Array.isArray(wishlist)) return [];
     return wishlist
       .map((item) => {
         if (typeof item === "object" && item?.title) return item;
-        const id = typeof item === "object" ? item?.id : item;
-        return (
-          books?.find((b) => b.id === id) ||
-          featuredBooksData.find((b) => b.id === id) ||
-          null
-        );
+        const id = typeof item === "object" ? item?._id || item?.id : item;
+        return books?.find((b) => String(b._id || b.id) === String(id)) || null;
       })
       .filter(Boolean);
   }, [wishlist, books]);

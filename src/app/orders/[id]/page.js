@@ -62,9 +62,12 @@ export default function OrderTrackingDetailPage({ params }) {
     }
   }, [orderId]);
 
+  const activeUserId = currentUser?._id || currentUser?.id || "";
+
   useEffect(() => {
+    setOrder(null);
     loadOrder();
-  }, [loadOrder]);
+  }, [loadOrder, activeUserId]);
 
   const handleTransition = async (nextStatus, note = "") => {
     setBusy(true);
@@ -237,7 +240,7 @@ export default function OrderTrackingDetailPage({ params }) {
                 </button>
               )}
 
-              {(isSeller || isBuyer) && status === "ready_for_pickup" && (
+              {isSeller && status === "ready_for_pickup" && (
                 <button
                   type="button"
                   disabled={busy}

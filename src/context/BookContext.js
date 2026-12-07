@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   authAPI,
   booksAPI,
@@ -10,6 +10,10 @@ import {
   exchangesAPI,
   notificationsAPI,
   chatsAPI,
+  TOKEN_STORAGE_KEY,
+  AUTH_USER_STORAGE_KEY,
+  clearStoredSession,
+  setStoredSession,
 } from '@/lib/api';
 import { BOOK_FALLBACK_IMAGE, resolveBookGallery } from '@/lib/bookImages';
 
@@ -126,6 +130,23 @@ export function BookProvider({ children }) {
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
 
+  // Refs for strict per-user async race-condition protection
+  const activeUserIdRef = useRef(null);
+  const fetchGenerationRef = useRef(0);
+
+  const clearUserScopedState = useCallback(() => {
+    setUserListings([]);
+    setCartItems([]);
+    setWishlist([]);
+    setOrders([]);
+    setSales([]);
+    setExchangeRequests([]);
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    setUnreadChatCount(0);
+    setQuickViewBook(null);
+  }, []);
+
   // UI state (modals, drawers, toasts)
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -170,69 +191,112 @@ export function BookProvider({ children }) {
   }, []);
 
   // 2. Fetch authenticated user data (Cart, Wishlist, Listings, Orders, Exchanges, Notifications)
-  const fetchUserData = useCallback(async () => {
-    try {
-      const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes, notifRes, chatUnreadRes] =
-        await Promise.allSettled([
-          cartAPI.get(),
-          wishlistAPI.get(),
-          booksAPI.getMyListings(),
-          ordersAPI.getMyOrders(),
-          ordersAPI.getMySales(),
-          exchangesAPI.getAll(),
-          notificationsAPI.getAll({ limit: 30 }),
-          chatsAPI.getUnreadCount(),
-        ]);
-
-      if (cartRes.status === 'fulfilled' && cartRes.value?.cart) {
-        const items = (cartRes.value.cart.items || [])
-          .filter((item) => item && item.book)
-          .map((item) => ({
-            ...normalizeBookRecord(item.book),
-            quantity: item.quantity || 1,
-          }));
-        setCartItems(items);
+  const fetchUserData = useCallback(
+    async (explicitUserId) => {
+      const targetUserId = String(explicitUserId || activeUserIdRef.current || '');
+      if (!targetUserId) {
+        clearUserScopedState();
+        return;
       }
 
-      if (wishRes.status === 'fulfilled' && wishRes.value?.wishlist) {
-        const booksInWish = (wishRes.value.wishlist.books || []).map(normalizeBookRecord).filter(Boolean);
-        setWishlist(booksInWish);
-      }
+      const reqGeneration = ++fetchGenerationRef.current;
 
-      if (listingsRes.status === 'fulfilled' && listingsRes.value?.books) {
-        setUserListings(listingsRes.value.books.map(normalizeBookRecord).filter(Boolean));
-      }
+      try {
+        const [cartRes, wishRes, listingsRes, ordersRes, salesRes, exchangesRes, notifRes, chatUnreadRes] =
+          await Promise.allSettled([
+            cartAPI.get(),
+            wishlistAPI.get(),
+            booksAPI.getMyListings(),
+            ordersAPI.getMyOrders(),
+            ordersAPI.getMySales(),
+            exchangesAPI.getAll(),
+            notificationsAPI.getAll({ limit: 30 }),
+            chatsAPI.getUnreadCount(),
+          ]);
 
-      if (ordersRes.status === 'fulfilled') {
-        const rawOrders = ordersRes.value?.data || ordersRes.value?.orders || [];
-        setOrders(Array.isArray(rawOrders) ? rawOrders.map(normalizeOrderRecord).filter(Boolean) : []);
-      }
+        // Abort applying results if user logged out, switched accounts, or a newer fetch started
+        if (
+          activeUserIdRef.current !== targetUserId ||
+          fetchGenerationRef.current !== reqGeneration
+        ) {
+          return;
+        }
 
-      if (salesRes.status === 'fulfilled') {
-        const rawSales = salesRes.value?.data || salesRes.value?.sales || [];
-        setSales(Array.isArray(rawSales) ? rawSales.map(normalizeOrderRecord).filter(Boolean) : []);
-      }
+        if (cartRes.status === 'fulfilled' && cartRes.value?.cart) {
+          const items = (cartRes.value.cart.items || [])
+            .filter((item) => item && item.book)
+            .map((item) => ({
+              ...normalizeBookRecord(item.book),
+              quantity: item.quantity || 1,
+            }));
+          setCartItems(items);
+        } else {
+          setCartItems([]);
+        }
 
-      if (exchangesRes.status === 'fulfilled') {
-        const rawEx = exchangesRes.value?.data || exchangesRes.value?.exchanges || [];
-        setExchangeRequests(Array.isArray(rawEx) ? rawEx : []);
-      }
+        if (wishRes.status === 'fulfilled' && wishRes.value?.wishlist) {
+          const booksInWish = (wishRes.value.wishlist.books || []).map(normalizeBookRecord).filter(Boolean);
+          setWishlist(booksInWish);
+        } else {
+          setWishlist([]);
+        }
 
-      if (notifRes.status === 'fulfilled' && notifRes.value) {
-        const list = notifRes.value.notifications || notifRes.value.data || [];
-        setNotifications(Array.isArray(list) ? list : []);
-        setUnreadNotificationCount(Number(notifRes.value.unreadCount) || 0);
-      }
+        if (listingsRes.status === 'fulfilled' && listingsRes.value?.books) {
+          const ownedOnly = listingsRes.value.books
+            .map(normalizeBookRecord)
+            .filter(
+              (b) =>
+                b &&
+                (!b.seller || String(b.seller?._id || b.seller?.id || b.seller) === targetUserId)
+            );
+          setUserListings(ownedOnly);
+        } else {
+          setUserListings([]);
+        }
 
-      if (chatUnreadRes.status === 'fulfilled' && chatUnreadRes.value) {
-        setUnreadChatCount(Number(chatUnreadRes.value.totalUnread) || 0);
-      }
-    } catch (err) {
-      console.error('Error fetching user data:', err);
-    }
-  }, []);
+        if (ordersRes.status === 'fulfilled') {
+          const rawOrders = ordersRes.value?.data || ordersRes.value?.orders || [];
+          setOrders(Array.isArray(rawOrders) ? rawOrders.map(normalizeOrderRecord).filter(Boolean) : []);
+        } else {
+          setOrders([]);
+        }
 
-  // 3. Initialize Auth Session on App Mount (/api/auth/me)
+        if (salesRes.status === 'fulfilled') {
+          const rawSales = salesRes.value?.data || salesRes.value?.sales || [];
+          setSales(Array.isArray(rawSales) ? rawSales.map(normalizeOrderRecord).filter(Boolean) : []);
+        } else {
+          setSales([]);
+        }
+
+        if (exchangesRes.status === 'fulfilled') {
+          const rawEx = exchangesRes.value?.data || exchangesRes.value?.exchanges || [];
+          setExchangeRequests(Array.isArray(rawEx) ? rawEx : []);
+        } else {
+          setExchangeRequests([]);
+        }
+
+        if (notifRes.status === 'fulfilled' && notifRes.value) {
+          const list = notifRes.value.notifications || notifRes.value.data || [];
+          setNotifications(Array.isArray(list) ? list : []);
+          setUnreadNotificationCount(Number(notifRes.value.unreadCount) || 0);
+        } else {
+          setNotifications([]);
+          setUnreadNotificationCount(0);
+        }
+
+        if (chatUnreadRes.status === 'fulfilled' && chatUnreadRes.value) {
+          setUnreadChatCount(Number(chatUnreadRes.value.totalUnread) || 0);
+        } else {
+          setUnreadChatCount(0);
+        }
+      } catch (err) {
+        console.error('Error fetching user data:', err);
+      }
+    },
+    [clearUserScopedState]
+  );
+
+  // 3. Initialize Auth Session on App Mount (/api/auth/me) & sync across browser tabs
   useEffect(() => {
     let isMounted = true;
     const initAuth = async () => {
@@ -240,12 +304,23 @@ export function BookProvider({ children }) {
       try {
         const res = await authAPI.getMe();
         if (isMounted && res && res.user) {
+          const uid = String(res.user._id || res.user.id || '');
+          activeUserIdRef.current = uid || null;
+          setStoredSession(null, uid);
           setCurrentUser({ ...res.user, isLoggedIn: true });
         } else if (isMounted) {
+          activeUserIdRef.current = null;
+          clearStoredSession();
+          clearUserScopedState();
           setCurrentUser(null);
         }
       } catch (err) {
-        if (isMounted) setCurrentUser(null);
+        if (isMounted) {
+          activeUserIdRef.current = null;
+          clearStoredSession();
+          clearUserScopedState();
+          setCurrentUser(null);
+        }
       } finally {
         if (isMounted) setAuthLoading(false);
       }
@@ -254,19 +329,42 @@ export function BookProvider({ children }) {
     initAuth();
     fetchBooks();
 
+    const handleStorageSync = (e) => {
+      if (e.key === TOKEN_STORAGE_KEY || e.key === AUTH_USER_STORAGE_KEY) {
+        activeUserIdRef.current = null;
+        fetchGenerationRef.current += 1;
+        clearUserScopedState();
+        initAuth();
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', handleStorageSync);
+    }
+
     return () => {
       isMounted = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('storage', handleStorageSync);
+      }
     };
-  }, [fetchBooks]);
+  }, [fetchBooks, clearUserScopedState]);
 
-  // When currentUser changes (logged in), fetch their data; when logged out, clear
+  const currentUserId = currentUser?.isLoggedIn ? String(currentUser._id || currentUser.id || '') : '';
+
+  // When authenticated user ID changes, wipe stale state first, then fetch fresh user data
   useEffect(() => {
-    if (currentUser?.isLoggedIn) {
-      fetchUserData();
+    if (currentUserId) {
+      activeUserIdRef.current = currentUserId;
+      clearUserScopedState();
+      fetchUserData(currentUserId);
+
       const timer = setInterval(() => {
+        if (activeUserIdRef.current !== currentUserId) return;
         notificationsAPI
           .getAll({ limit: 30 })
           .then((res) => {
+            if (activeUserIdRef.current !== currentUserId) return;
             if (res) {
               setNotifications(Array.isArray(res.notifications) ? res.notifications : []);
               setUnreadNotificationCount(Number(res.unreadCount) || 0);
@@ -276,6 +374,7 @@ export function BookProvider({ children }) {
         chatsAPI
           .getUnreadCount()
           .then((res) => {
+            if (activeUserIdRef.current !== currentUserId) return;
             if (res) {
               setUnreadChatCount(Number(res.totalUnread) || 0);
             }
@@ -284,17 +383,11 @@ export function BookProvider({ children }) {
       }, 30000);
       return () => clearInterval(timer);
     } else {
-      setUserListings([]);
-      setCartItems([]);
-      setWishlist([]);
-      setOrders([]);
-      setSales([]);
-      setExchangeRequests([]);
-      setNotifications([]);
-      setUnreadNotificationCount(0);
-      setUnreadChatCount(0);
+      activeUserIdRef.current = null;
+      fetchGenerationRef.current += 1;
+      clearUserScopedState();
     }
-  }, [currentUser, fetchUserData]);
+  }, [currentUserId, fetchUserData, clearUserScopedState]);
 
   // Auth Actions
   const login = async (credentials) => {
@@ -304,6 +397,10 @@ export function BookProvider({ children }) {
     try {
       const res = await authAPI.login({ email, password });
       if (res && res.user) {
+        const uid = String(res.user._id || res.user.id || '');
+        fetchGenerationRef.current += 1;
+        clearUserScopedState();
+        activeUserIdRef.current = uid || null;
         setCurrentUser({ ...res.user, isLoggedIn: true });
         setIsAuthModalOpen(false);
         showToast(`Welcome back, ${res.user.name}!`, 'success');
@@ -320,6 +417,10 @@ export function BookProvider({ children }) {
     try {
       const res = await authAPI.register(userData);
       if (res && res.user) {
+        const uid = String(res.user._id || res.user.id || '');
+        fetchGenerationRef.current += 1;
+        clearUserScopedState();
+        activeUserIdRef.current = uid || null;
         setCurrentUser({ ...res.user, isLoggedIn: true });
         setIsAuthModalOpen(false);
         showToast(`Account created! Welcome to BookLoop, ${res.user.name}.`, 'success');
@@ -333,12 +434,16 @@ export function BookProvider({ children }) {
   };
 
   const logout = async () => {
+    activeUserIdRef.current = null;
+    fetchGenerationRef.current += 1;
+    clearUserScopedState();
+    setCurrentUser(null);
     try {
       await authAPI.logout();
     } catch (err) {
       console.warn('Logout error on backend:', err);
     } finally {
-      setCurrentUser(null);
+      clearStoredSession();
       showToast('Logged out successfully', 'info');
     }
   };

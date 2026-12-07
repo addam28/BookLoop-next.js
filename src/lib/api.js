@@ -2,9 +2,30 @@
 // Reusable client for the BookLoop backend Express API
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-const TOKEN_STORAGE_KEY = "bookloop_auth_token";
+export const TOKEN_STORAGE_KEY = "bookloop_auth_token";
+export const AUTH_USER_STORAGE_KEY = "bookloop_auth_user_id";
 
-function getStoredToken() {
+const LEGACY_SHARED_KEYS = [
+  "bookloop_books",
+  "bookloop_orders",
+  "bookloop_cart",
+  "bookloop_wishlist",
+  "bookloop_users",
+  "bookloop_current_user",
+  "bookloop_messages",
+  "bookloop_exchange_requests",
+];
+
+function clearLegacySharedStorage() {
+  if (typeof window === "undefined") return;
+  try {
+    LEGACY_SHARED_KEYS.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getStoredToken() {
   if (typeof window === "undefined") return null;
   try {
     return window.localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -13,19 +34,38 @@ function getStoredToken() {
   }
 }
 
-function setStoredToken(token) {
-  if (typeof window === "undefined" || !token) return;
+export function getStoredUserId() {
+  if (typeof window === "undefined") return null;
   try {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    return window.localStorage.getItem(AUTH_USER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSession(token, userId) {
+  if (typeof window === "undefined") return;
+  try {
+    clearLegacySharedStorage();
+    if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    }
+    if (userId) {
+      window.localStorage.setItem(AUTH_USER_STORAGE_KEY, String(userId));
+    } else {
+      window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    }
   } catch {
     // Ignore storage quota/privacy errors
   }
 }
 
-function clearStoredToken() {
+export function clearStoredSession() {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    clearLegacySharedStorage();
   } catch {
     // Ignore storage errors
   }
@@ -67,8 +107,12 @@ export async function apiRequest(endpoint, options = {}) {
     }
 
     if (!res.ok) {
-      if (res.status === 401) {
-        clearStoredToken();
+      if (
+        res.status === 401 &&
+        !endpoint.startsWith("/auth/login") &&
+        !endpoint.startsWith("/auth/register")
+      ) {
+        clearStoredSession();
       }
       const errorMsg =
         data?.error?.message ||
@@ -101,19 +145,23 @@ export const authAPI = {
   getSellerProfile: (id) => apiRequest(`/auth/seller/${id}`, { method: "GET" }),
   login: async (credentials) => {
     const data = await apiRequest("/auth/login", { method: "POST", body: credentials });
-    if (data?.token) setStoredToken(data.token);
+    if (data?.token) {
+      setStoredSession(data.token, data?.user?._id || data?.user?.id);
+    }
     return data;
   },
   register: async (userData) => {
     const data = await apiRequest("/auth/register", { method: "POST", body: userData });
-    if (data?.token) setStoredToken(data.token);
+    if (data?.token) {
+      setStoredSession(data.token, data?.user?._id || data?.user?.id);
+    }
     return data;
   },
   logout: async () => {
     try {
       return await apiRequest("/auth/logout", { method: "POST" });
     } finally {
-      clearStoredToken();
+      clearStoredSession();
     }
   },
 };

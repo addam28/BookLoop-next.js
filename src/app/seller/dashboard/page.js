@@ -83,21 +83,27 @@ export default function SellerDashboardPage() {
   const [realChats, setRealChats] = useState([]);
   const [sendingReply, setSendingReply] = useState(false);
 
+  const currentUserId = currentUser?.isLoggedIn ? String(currentUser._id || currentUser.id || "") : "";
+  const activeSellerIdRef = React.useRef(currentUserId);
+
   const loadChats = React.useCallback(async () => {
-    if (!currentUser?.isLoggedIn) {
+    const targetId = currentUserId;
+    if (!targetId) {
       setRealChats([]);
       return;
     }
     try {
       const res = await chatsAPI.getAll();
+      if (activeSellerIdRef.current !== targetId) return;
       setRealChats(Array.isArray(res?.conversations) ? res.conversations : []);
     } catch {
-      // keep empty on error
+      if (activeSellerIdRef.current === targetId) setRealChats([]);
     }
-  }, [currentUser?.isLoggedIn]);
+  }, [currentUserId]);
 
   const loadAnalytics = React.useCallback(async () => {
-    if (!currentUser?.isLoggedIn) {
+    const targetId = currentUserId;
+    if (!targetId) {
       setAnalytics(null);
       setAnalyticsLoading(false);
       return;
@@ -106,27 +112,39 @@ export default function SellerDashboardPage() {
     setAnalyticsError(null);
     try {
       const res = await sellerAPI.getAnalytics();
+      if (activeSellerIdRef.current !== targetId) return;
       setAnalytics(res || null);
     } catch (err) {
-      setAnalyticsError(err.message || "Could not load seller analytics.");
+      if (activeSellerIdRef.current === targetId) {
+        setAnalytics(null);
+        setAnalyticsError(err.message || "Could not load seller analytics.");
+      }
     } finally {
-      setAnalyticsLoading(false);
+      if (activeSellerIdRef.current === targetId) setAnalyticsLoading(false);
     }
-  }, [currentUser?.isLoggedIn]);
+  }, [currentUserId]);
 
   React.useEffect(() => {
+    if (activeSellerIdRef.current !== currentUserId) {
+      activeSellerIdRef.current = currentUserId;
+      setAnalytics(null);
+      setAnalyticsError(null);
+      setRealChats([]);
+    }
     if (!authLoading) {
       loadAnalytics();
       loadChats();
     }
-  }, [authLoading, loadAnalytics, loadChats, books.length, contextSales.length]);
+  }, [authLoading, currentUserId, loadAnalytics, loadChats, books.length, contextSales.length]);
 
   const sellerBooks = useMemo(() => {
-    if (context?.userListings && Array.isArray(context.userListings)) {
-      return context.userListings;
+    if (!currentUserId || !context?.userListings || !Array.isArray(context.userListings)) {
+      return [];
     }
-    return [];
-  }, [context?.userListings]);
+    return context.userListings.filter(
+      (b) => !b.seller || String(b.seller?._id || b.seller?.id || b.seller) === currentUserId
+    );
+  }, [context?.userListings, currentUserId]);
 
   const stats = useMemo(() => {
     if (analytics?.stats) {
@@ -401,7 +419,7 @@ export default function SellerDashboardPage() {
     }
   };
 
-  // Profile Form state
+  // Profile Form state (re-synced strictly when active user changes)
   const [profileForm, setProfileForm] = useState({
     name: currentUser?.name || "",
     email: currentUser?.email || "",
@@ -410,6 +428,26 @@ export default function SellerDashboardPage() {
     phone: currentUser?.phone || "",
     upiId: currentUser?.upiId || "",
   });
+
+  React.useEffect(() => {
+    setProfileForm({
+      name: currentUser?.name || "",
+      email: currentUser?.email || "",
+      college: currentUser?.university || currentUser?.college || "",
+      department: currentUser?.department || "",
+      phone: currentUser?.phone || "",
+      upiId: currentUser?.upiId || "",
+    });
+  }, [
+    currentUserId,
+    currentUser?.name,
+    currentUser?.email,
+    currentUser?.university,
+    currentUser?.college,
+    currentUser?.department,
+    currentUser?.phone,
+    currentUser?.upiId,
+  ]);
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
@@ -420,9 +458,11 @@ export default function SellerDashboardPage() {
     showToast("Profile details updated successfully!", "success");
   };
 
-  const handleLogout = () => {
-    showToast("Logged out of Seller Dashboard", "info");
-    router.push("/");
+  const handleLogout = async () => {
+    if (context?.logout) {
+      await context.logout();
+    }
+    router.push("/login");
   };
 
   // Sidebar Items
@@ -601,10 +641,10 @@ export default function SellerDashboardPage() {
                     Seller Portal
                   </span>
                   <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">
-                    Welcome Back, {currentUser?.name || "Aarav"}!
+                    Welcome Back, {currentUser?.name || "Student Seller"}!
                   </h1>
                   <p className="text-xs sm:text-sm text-stone-200 mt-0.5">
-                    Here's how your books are performing this semester at {currentUser?.college?.split("(")[0] || "DTU"}.
+                    Here's how your books are performing this semester at {currentUser?.university || currentUser?.college?.split("(")[0] || "your campus"}.
                   </p>
                 </div>
 

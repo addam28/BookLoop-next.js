@@ -56,11 +56,19 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
-// 4. Request parsing middleware & uploaded image serving
+// 4. Disable ETags & prevent stale browser/proxy caching across API user switches
+app.set('etag', false);
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 app.use(cookieParser());
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Vary', 'Authorization, Cookie');
+  next();
+});
 app.use(
   '/uploads',
   express.static(path.join(__dirname, 'uploads'), {

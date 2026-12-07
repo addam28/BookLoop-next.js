@@ -66,6 +66,20 @@ function MessagesContent() {
 
   const listContainerRef = useRef(null);
   const inputRef = useRef(null);
+  const previousUserIdRef = useRef(myUserId);
+
+  // Immediately wipe any selected thread/draft when authenticated user changes
+  useEffect(() => {
+    if (previousUserIdRef.current !== myUserId) {
+      previousUserIdRef.current = myUserId;
+      setConversations([]);
+      setSelectedId(null);
+      setDraftTarget(null);
+      setInputText("");
+      setError(null);
+      setSendError(null);
+    }
+  }, [myUserId]);
 
   const scrollChatBottom = useCallback(() => {
     const el = listContainerRef.current;

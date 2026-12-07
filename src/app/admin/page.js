@@ -91,6 +91,13 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!authLoading && isAdmin) {
       loadAdminData();
+    } else if (!authLoading && !isAdmin) {
+      setStats(null);
+      setRecent({ users: [], books: [], orders: [] });
+      setUsersList([]);
+      setBooksList([]);
+      setOrdersList([]);
+      setExchangesList([]);
     }
   }, [authLoading, isAdmin, loadAdminData]);
 

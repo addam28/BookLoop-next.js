@@ -32,7 +32,7 @@ const ORDER_TRANSITIONS = {
     cancelled: 'either'
   },
   ready_for_pickup: {
-    completed: 'either',
+    completed: 'seller',
     cancelled: 'either'
   },
   completed: {},

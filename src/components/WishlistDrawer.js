@@ -11,7 +11,6 @@ import {
   BookOpen,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
-import { featuredBooksData } from "@/data/booksData";
 import { BOOK_FALLBACK_IMAGE } from "@/lib/bookImages";
 
 export default function WishlistDrawer() {
@@ -27,7 +26,7 @@ export default function WishlistDrawer() {
   if (!isWishlistOpen) return null;
 
   const wishlistedBooks = Array.isArray(wishlist)
-    ? wishlist.map((b) => (typeof b === "object" && b?.title ? b : featuredBooksData.find((fb) => fb.id === (b?._id || b?.id || b)) || b)).filter(Boolean)
+    ? wishlist.filter((b) => b && typeof b === "object" && b.title)
     : [];
 
   return (

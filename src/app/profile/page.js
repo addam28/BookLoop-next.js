@@ -29,7 +29,7 @@ import { useBookContext } from "@/context/BookContext";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { currentUser, updateProfile, logout, showToast, books, orders } =
+  const { currentUser, authLoading, updateProfile, logout, showToast, userListings, orders } =
     useBookContext();
 
   const [isEditing, setIsEditing] = useState(false);
@@ -43,46 +43,52 @@ export default function ProfilePage() {
     bio: "",
   });
 
-  // Client-side authentication protection (Requirement 8 & 9)
+  const currentUserId = currentUser?._id || currentUser?.id || "";
+
+  // Client-side authentication protection (wait for auth hydration first)
   useEffect(() => {
+    if (authLoading) return;
     if (!currentUser || !currentUser.isLoggedIn) {
       showToast("Please sign in to access your student profile.", "info");
       router.push("/login?redirect=/profile");
     } else {
+      setIsEditing(false);
       setFormData({
         name: currentUser.name || "",
         email: currentUser.email || "",
-        college: currentUser.college || "",
+        college: currentUser.university || currentUser.college || "",
         department: currentUser.department || "",
         phone: currentUser.phone || "",
         upiId: currentUser.upiId || "",
         bio: currentUser.bio || "",
       });
     }
-  }, [currentUser, router]);
+  }, [authLoading, currentUserId, currentUser, router]);
 
-  if (!currentUser || !currentUser.isLoggedIn) {
+  if (authLoading || !currentUser || !currentUser.isLoggedIn) {
     return (
       <div className="min-h-screen bg-[#FAF8F4] flex items-center justify-center p-4">
         <div className="bg-white rounded-3xl p-8 max-w-sm w-full text-center border border-stone-200 shadow-md space-y-3">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center mx-auto">
             <User className="w-6 h-6" />
           </div>
-          <h3 className="text-base font-bold text-stone-900">Checking Authentication...</h3>
-          <p className="text-xs text-stone-500">Redirecting to login portal...</p>
+          <h3 className="text-base font-bold text-stone-900">
+            {authLoading ? "Loading Profile..." : "Checking Authentication..."}
+          </h3>
+          <p className="text-xs text-stone-500">
+            {authLoading ? "Verifying your active student session..." : "Redirecting to login portal..."}
+          </p>
         </div>
       </div>
     );
   }
 
-  // Count user statistics
-  const userBooks = books?.filter(
-    (b) =>
-      b.seller?.name?.toLowerCase() === currentUser.name?.toLowerCase() ||
-      b.seller?.name === "Aarav Sharma"
-  ) || [];
+  // Count strictly authenticated user's own listings and orders
+  const userBooks = (Array.isArray(userListings) ? userListings : []).filter(
+    (b) => !b.seller || String(b.seller?._id || b.seller?.id || b.seller) === String(currentUserId)
+  );
 
-  const userOrders = orders || [];
+  const userOrders = Array.isArray(orders) ? orders : [];
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -95,9 +101,9 @@ export default function ProfilePage() {
     setIsEditing(false);
   };
 
-  const handleLogoutClick = () => {
+  const handleLogoutClick = async () => {
     if (confirm("Are you sure you want to log out of BookLoop?")) {
-      logout();
+      await logout();
       router.push("/login");
     }
   };
@@ -159,7 +165,7 @@ export default function ProfilePage() {
                   </div>
                   <p className="text-xs text-stone-500 mt-0.5 flex items-center gap-1.5">
                     <Building2 className="w-3.5 h-3.5 text-stone-400" />
-                    <span>{currentUser.college}</span>
+                    <span>{currentUser.university || currentUser.college || "Campus University"}</span>
                   </p>
                 </div>
               </div>
