@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const Book = require('../models/Book');
@@ -164,19 +165,29 @@ const login = async (req, res, next) => {
       });
     }
 
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          message: 'Database connection is currently unavailable. Please try again in a moment.',
+          statusCode: 503
+        }
+      });
+    }
+
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Query user and explicitly include password field (which has select: false by default)
-    const user = await User.findOne({ email: normalizedEmail }).select('+password');
-    if (!user) {
+    // Lean query uses the email index directly without Mongoose document hydration overhead
+    const user = await User.findOne({ email: normalizedEmail }).select('+password').lean();
+    if (!user || !user.password) {
       return res.status(401).json({
         success: false,
         error: { message: 'Invalid email or password.', statusCode: 401 }
       });
     }
 
-    // Compare bcrypt password
-    const isMatch = await user.comparePassword(password);
+    // Compare bcrypt password (preserves full bcrypt security)
+    const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
@@ -188,13 +199,28 @@ const login = async (req, res, next) => {
     const token = generateToken(user._id);
     sendTokenCookie(res, token, req);
 
+    const { password: _ignoredPassword, ...safeUser } = user;
+
     res.status(200).json({
       success: true,
       message: 'Logged in successfully.',
       token,
-      user: user.toJSON()
+      user: safeUser
     });
   } catch (error) {
+    if (
+      error?.name === 'MongooseServerSelectionError' ||
+      error?.name === 'MongoNetworkError' ||
+      error?.name === 'MongoServerSelectionError'
+    ) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          message: 'Unable to reach the database right now. Please try again shortly.',
+          statusCode: 503
+        }
+      });
+    }
     next(error);
   }
 };

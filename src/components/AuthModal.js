@@ -38,6 +38,7 @@ export default function AuthModal() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setIsSubmitting(true);
     try {
       if (authMode === "login") {
@@ -274,7 +275,8 @@ export default function AuthModal() {
 
               <button
                 type="submit"
-                className="w-full mt-2 py-3 rounded-xl bg-[#0F382C] hover:bg-[#154b3b] text-amber-300 font-bold text-xs shadow-md transition-colors flex items-center justify-center gap-1.5"
+                disabled={isSubmitting}
+                className="w-full mt-2 py-3 rounded-xl bg-[#0F382C] hover:bg-[#154b3b] text-amber-300 font-bold text-xs shadow-md transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {authMode === "login" ? (
                   <>

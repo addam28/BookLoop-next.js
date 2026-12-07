@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -18,6 +18,7 @@ import {
   GraduationCap,
 } from "lucide-react";
 import { useBookContext } from "@/context/BookContext";
+import { authAPI } from "@/lib/api";
 
 function LoginFormContent() {
   const router = useRouter();
@@ -32,6 +33,12 @@ function LoginFormContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
+
+  // Non-blocking backend wake-up ping so cold-started servers (e.g. Render) warm up before submit
+  useEffect(() => {
+    authAPI.warmUp();
+  }, []);
 
   // Quick autofill demo account
   const handleAutofillDemo = () => {
@@ -42,10 +49,11 @@ function LoginFormContent() {
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
+    if (loading || submittingRef.current) return;
     setError("");
 
-    // Validate fields
-    if (!email.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
       setError("Please enter your college email address.");
       return;
     }
@@ -54,19 +62,26 @@ function LoginFormContent() {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
 
-    // Call context login
-    const result = await login({ email, password });
+    try {
+      const result = await login({ email: trimmedEmail, password });
 
-    setLoading(false);
-
-    if (result && result.success) {
-      const destination =
-        explicitRedirect || (result.user?.role === "admin" ? "/admin" : "/");
-      router.push(destination);
-    } else {
-      setError(result?.message || result?.error || "Login failed. Please check credentials.");
+      if (result && result.success) {
+        const destination =
+          explicitRedirect || (result.user?.role === "admin" ? "/admin" : "/");
+        router.push(destination);
+      } else {
+        setError(
+          result?.message || result?.error || "Login failed. Please check credentials."
+        );
+      }
+    } catch (err) {
+      setError(err?.message || "Unexpected error while signing in. Please try again.");
+    } finally {
+      submittingRef.current = false;
+      setLoading(false);
     }
   };
 

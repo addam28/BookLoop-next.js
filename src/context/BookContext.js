@@ -134,6 +134,7 @@ export function BookProvider({ children }) {
   const activeUserIdRef = useRef(null);
   const fetchGenerationRef = useRef(0);
   const cartUpdateSeqRef = useRef({});
+  const loginInFlightRef = useRef(false);
 
   const clearUserScopedState = useCallback(() => {
     setUserListings([]);
@@ -392,9 +393,14 @@ export function BookProvider({ children }) {
 
   // Auth Actions
   const login = async (credentials) => {
+    if (loginInFlightRef.current) {
+      return { success: false, message: 'Sign-in request already in progress.' };
+    }
+
     const email = typeof credentials === 'object' ? credentials.email : arguments[0];
     const password = typeof credentials === 'object' ? credentials.password : arguments[1];
 
+    loginInFlightRef.current = true;
     try {
       const res = await authAPI.login({ email, password });
       if (res && res.user) {
@@ -407,10 +413,20 @@ export function BookProvider({ children }) {
         showToast(`Welcome back, ${res.user.name}!`, 'success');
         return { success: true, user: res.user };
       }
-      return { success: false, message: res?.message || 'Login failed' };
+      const msg = res?.error?.message || res?.message || 'Login failed';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
     } catch (err) {
-      showToast(err.message || 'Login failed', 'error');
-      return { success: false, message: err.message };
+      const msg = err?.message || 'Login failed. Please try again.';
+      showToast(msg, 'error');
+      return {
+        success: false,
+        message: msg,
+        status: err?.status,
+        code: err?.code,
+      };
+    } finally {
+      loginInFlightRef.current = false;
     }
   };
 

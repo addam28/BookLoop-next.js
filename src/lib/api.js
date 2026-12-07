@@ -71,13 +71,19 @@ export function clearStoredSession() {
   }
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 18000;
+
 /**
- * Universal fetch wrapper configured with credentials: "include" for HTTP-only cookies
- * and Authorization Bearer token fallback for cross-origin deployments
+ * Universal fetch wrapper configured with credentials: "include" for HTTP-only cookies,
+ * Authorization Bearer token fallback, and automatic request timeout protection.
  */
 export async function apiRequest(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
   const storedToken = getStoredToken();
+  const timeoutMs =
+    typeof options.timeoutMs === "number" && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DEFAULT_REQUEST_TIMEOUT_MS;
 
   const defaultHeaders = {
     "Content-Type": "application/json",
@@ -85,11 +91,32 @@ export async function apiRequest(endpoint, options = {}) {
     ...options.headers,
   };
 
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const { timeoutMs: _ignoredTimeout, signal: _ignoredSignal, ...fetchOptions } = options;
+
   const config = {
-    ...options,
+    ...fetchOptions,
     credentials: "include", // Essential for cookie-based authentication across ports
     cache: options.cache || "no-store",
     headers: defaultHeaders,
+    signal: controller.signal,
   };
 
   // If body is object and not already stringified, serialize it
@@ -117,22 +144,53 @@ export async function apiRequest(endpoint, options = {}) {
       const errorMsg =
         data?.error?.message ||
         data?.message ||
-        `Request failed with status ${res.status}`;
+        (res.status === 503
+          ? "Service or database is temporarily unavailable. Please try again."
+          : res.status >= 500
+          ? "Server error while processing your request. Please try again."
+          : `Request failed with status ${res.status}`);
       const err = new Error(errorMsg);
       err.status = res.status;
+      err.code =
+        res.status === 401
+          ? "INVALID_CREDENTIALS"
+          : res.status === 503
+          ? "SERVICE_UNAVAILABLE"
+          : res.status >= 500
+          ? "SERVER_ERROR"
+          : "REQUEST_ERROR";
       err.data = data;
       throw err;
     }
 
     return data;
   } catch (error) {
-    // If backend is down or unreachable, throw a structured network error
-    if (error.name === "TypeError" && error.message.includes("fetch")) {
-      const netErr = new Error("Unable to connect to the BookLoop server. Please check your backend.");
+    if (error?.name === "AbortError") {
+      const timeoutErr = new Error(
+        timedOut
+          ? "The server took too long to respond and the request timed out. Please try again."
+          : "Request was cancelled."
+      );
+      timeoutErr.status = 408;
+      timeoutErr.code = timedOut ? "TIMEOUT" : "ABORTED";
+      throw timeoutErr;
+    }
+
+    // Network/DNS/CORS unreachable errors across Chrome, Firefox, and Safari
+    if (error instanceof TypeError) {
+      const netErr = new Error(
+        "Unable to connect to the BookLoop server. Please check your internet connection or ensure the backend is running."
+      );
       netErr.status = 503;
+      netErr.code = "NETWORK_ERROR";
       throw netErr;
     }
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
 
@@ -141,10 +199,15 @@ export async function apiRequest(endpoint, options = {}) {
 // ==========================================
 
 export const authAPI = {
+  warmUp: () => apiRequest("/health", { method: "GET", timeoutMs: 12000 }).catch(() => null),
   getMe: () => apiRequest("/auth/me", { method: "GET" }),
   getSellerProfile: (id) => apiRequest(`/auth/seller/${id}`, { method: "GET" }),
   login: async (credentials) => {
-    const data = await apiRequest("/auth/login", { method: "POST", body: credentials });
+    const data = await apiRequest("/auth/login", {
+      method: "POST",
+      body: credentials,
+      timeoutMs: 18000,
+    });
     if (data?.token) {
       setStoredSession(data.token, data?.user?._id || data?.user?.id);
     }
